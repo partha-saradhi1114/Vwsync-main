@@ -218,6 +218,12 @@ const extractEmployeeDeptAndRole = (emp) => {
   return { department: resolvedDept, positionName: resolvedRole };
 };
 
+const cleanName = (val, fallback = "Employee") => {
+  if (!val || typeof val !== "string") return fallback;
+  const cleaned = val.replace(/[\u200B-\u200D\uFEFF\u00A0\r\n\t]/g, "").trim();
+  return cleaned || fallback;
+};
+
 const resolveParticipant = async (userId) => {
   if (!userId || !mongoose.Types.ObjectId.isValid(userId)) return null;
 
@@ -229,7 +235,7 @@ const resolveParticipant = async (userId) => {
       const { department, positionName } = extractEmployeeDeptAndRole(emp);
       return {
         _id: emp._id,
-        name: emp.name || "Employee",
+        name: cleanName(emp.name, "Employee"),
         email: emp.email || "",
         employeeId: emp.employeeId || "",
         department,
@@ -249,7 +255,7 @@ const resolveParticipant = async (userId) => {
     if (sa) {
       return {
         _id: sa._id,
-        name: sa.name || "Manager",
+        name: cleanName(sa.name, "Manager"),
         email: sa.email || "",
         employeeId: sa.supportAdminId || "",
         department: sa.department || "Administration",
@@ -263,19 +269,19 @@ const resolveParticipant = async (userId) => {
     }
 
     const adm = await Admin.findById(userId)
-      .select("name email department companyLogo adminId lastSeen lastLoginAt")
+      .select("name email department profileImageUrl adminId lastSeen lastLoginAt")
       .lean();
     if (adm) {
       return {
         _id: adm._id,
-        name: adm.name || "Administrator",
+        name: cleanName(adm.name, "Administrator"),
         email: adm.email || "",
         employeeId: "ADMIN",
         department: adm.department || "Administration",
         positionName: "Administrator",
         role: "admin",
         userType: "Admin",
-        profileImageUrl: adm.companyLogo || null,
+        profileImageUrl: adm.profileImageUrl || null,
         adminId: adm.adminId || adm._id,
         lastSeen: adm.lastSeen || adm.lastLoginAt || adm.updatedAt || adm.createdAt,
       };
@@ -335,7 +341,7 @@ router.get("/contacts", protect, async (req, res) => {
     let admins = [];
     if (rootAdminId) {
       const rootAdmin = await Admin.findById(rootAdminId)
-        .select("name email department companyLogo lastSeen lastLoginAt updatedAt createdAt")
+        .select("name email department profileImageUrl lastSeen lastLoginAt updatedAt createdAt")
         .lean();
       if (rootAdmin) admins.push(rootAdmin);
     }
@@ -348,7 +354,7 @@ router.get("/contacts", protect, async (req, res) => {
       const { department, positionName } = extractEmployeeDeptAndRole(emp);
       contacts.push({
         _id: emp._id,
-        name: emp.name || "Employee",
+        name: cleanName(emp.name, "Employee"),
         email: emp.email || "",
         employeeId: emp.employeeId || "",
         department,
@@ -366,7 +372,7 @@ router.get("/contacts", protect, async (req, res) => {
       if (sa._id.toString() === myId) return;
       contacts.push({
         _id: sa._id,
-        name: sa.name || "Manager",
+        name: cleanName(sa.name, "Manager"),
         email: sa.email || "",
         employeeId: sa.supportAdminId || "",
         department: sa.department || "Administration",
@@ -384,14 +390,14 @@ router.get("/contacts", protect, async (req, res) => {
       if (adm._id.toString() === myId) return;
       contacts.push({
         _id: adm._id,
-        name: adm.name || "Administrator",
+        name: cleanName(adm.name, "Administrator"),
         email: adm.email || "",
         employeeId: "ADMIN",
         department: adm.department || "Administration",
         positionName: "Administrator",
         role: "admin",
         userType: "Admin",
-        profileImageUrl: adm.companyLogo || null,
+        profileImageUrl: adm.profileImageUrl || null,
         isOnline: isUserOnline(adm._id),
         lastSeen: adm.lastSeen || adm.lastLoginAt || adm.updatedAt || adm.createdAt,
       });

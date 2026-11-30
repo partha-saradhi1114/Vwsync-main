@@ -75,8 +75,8 @@ const LayoutAdmin = () => {
       <div className="flex flex-col flex-1 min-w-0">
 
         {/* NAVBAR */}
-        {/* Given z-20 so it sits above the background, but below popups (z-50) */}
-        <div className="z-20">
+        {/* Given relative z-30 so dropdowns (profile, notifications) float cleanly above page content */}
+        <div className="relative z-30 flex-shrink-0">
           {user?.role === "support-admin" ? (
             <NavbarSupportAdmin
               currentTheme={theme}

@@ -169,7 +169,7 @@ const LayoutEmployee = () => {
       <div className="flex flex-col flex-1 min-w-0">
 
         {/* NAVBAR */}
-        <div className={`z-20 flex-shrink-0 transition-colors duration-500`}>
+        <div className={`relative z-30 flex-shrink-0 transition-colors duration-500`}>
           <NavbarEmployee
             currentTheme={theme}
             onThemeChange={toggleTheme}

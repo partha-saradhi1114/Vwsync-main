@@ -510,7 +510,7 @@ const EmployeeCard = ({ employee, onImageClick, category, onCallClick, onMessage
                 ) : (
                   <div className="w-full h-full bg-gradient-to-br from-slate-700 to-slate-900 flex items-center justify-center">
                     <span className="text-white font-semibold text-base">
-                      {(employee.employeeName || "U").charAt(0)}
+                      {((employee.employeeName || "U").trim().charAt(0) || "U").toUpperCase()}
                     </span>
                   </div>
                 )}
@@ -676,7 +676,7 @@ const TableView = ({ data, onImageClick, onCallClick, onMessageClick }) => {
                         <img className="h-10 w-10 rounded-full object-cover border border-slate-200" src={employee.profilePic} alt="" />
                       ) : (
                         <div className="h-10 w-10 rounded-full bg-slate-800 flex items-center justify-center text-white font-medium">
-                          {(employee.employeeName || "U").charAt(0)}
+                          {((employee.employeeName || "U").trim().charAt(0) || "U").toUpperCase()}
                         </div>
                       )}
                       {employee.isPendingResignation && (

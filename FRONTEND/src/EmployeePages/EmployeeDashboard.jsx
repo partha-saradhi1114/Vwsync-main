@@ -1985,7 +1985,7 @@ const EmployeeDashboard = () => {
                     <div className="absolute -inset-1 bg-gradient-to-tr from-yellow-400 via-orange-500 to-pink-500 rounded-full opacity-80 blur-[1px]"></div>
                     <div className="relative w-12 h-12 sm:w-14 sm:h-14 bg-white rounded-full flex items-center justify-center border-2 border-white shadow-sm">
                       <span className="font-extrabold text-transparent bg-clip-text bg-gradient-to-br from-orange-500 to-pink-600 text-base sm:text-lg">
-                        {person.name.charAt(0).toUpperCase()}
+                        {(person.name?.trim()?.charAt(0) || "?").toUpperCase()}
                       </span>
                     </div>
                     <div className="absolute -bottom-1 -right-1 bg-white rounded-full p-0.5 shadow-sm text-[10px] border border-gray-100">🎉</div>
@@ -2030,7 +2030,7 @@ const EmployeeDashboard = () => {
                     <div className="absolute -inset-0.5 bg-gradient-to-b from-blue-300 to-cyan-500 rounded-full opacity-50 group-hover/avatar:opacity-100 transition-opacity duration-300"></div>
                     <div className="relative w-12 h-12 sm:w-14 sm:h-14 bg-white rounded-full flex items-center justify-center border-2 border-white shadow-sm group-hover/avatar:scale-105 transition-transform duration-300">
                       <span className="font-bold text-gray-500 text-base sm:text-lg group-hover/avatar:text-blue-600 transition-colors">
-                        {person.name.charAt(0).toUpperCase()}
+                        {(person.name?.trim()?.charAt(0) || "?").toUpperCase()}
                       </span>
                     </div>
                     <div className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-amber-400 border-2 border-white rounded-full shadow-sm z-10" title="Away"></div>
@@ -2090,7 +2090,7 @@ const EmployeeDashboard = () => {
                   {remoteWorkers.slice(0, 5).map((worker, i) => (
                     <div key={i} className="group/avatar relative transition-all duration-300 hover:-translate-y-2 hover:z-20 z-0">
                       <div className={`relative w-11 h-11 rounded-full ring-2 ring-white bg-gradient-to-tr ${gradients[i % gradients.length]} flex items-center justify-center shadow-md cursor-pointer border border-white`}>
-                        <span className="text-white font-bold text-sm">{worker.name.charAt(0)}</span>
+                        <span className="text-white font-bold text-sm">{(worker.name?.trim()?.charAt(0) || "?").toUpperCase()}</span>
                       </div>
                     </div>
                   ))}

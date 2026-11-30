@@ -127,7 +127,7 @@ const Navbar = ({ currentTheme, onThemeChange, setMobileOpen }) => {
       )}
 
       <nav
-        className="h-[60px] flex items-center justify-between px-4 shadow-md transition-all relative z-10"
+        className="h-[60px] flex items-center justify-between px-4 shadow-md transition-all relative z-30"
         style={{ backgroundColor: themeColor }}
       >
         <div className="flex items-center gap-4">
@@ -281,7 +281,7 @@ const Navbar = ({ currentTheme, onThemeChange, setMobileOpen }) => {
               className="flex items-center gap-2 p-1 hover:bg-white/10 rounded-lg transition-all"
             >
               <div className="w-8 h-8 rounded-full bg-white text-indigo-600 flex items-center justify-center font-bold text-xs shadow-sm">
-                {user?.name?.charAt(0).toUpperCase() || "A"}
+                {(user?.name?.trim()?.charAt(0) || "A").toUpperCase()}
               </div>
               <div className="hidden md:flex flex-col items-start leading-tight">
                 <span className="text-xs font-bold text-white">{user?.name || "Admin"}</span>

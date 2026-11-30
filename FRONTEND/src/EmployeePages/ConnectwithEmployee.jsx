@@ -267,8 +267,8 @@ const VoiceNotePlayer = ({ att, isMe, onDownload, isDownloading }) => {
           onClick={togglePlay}
           className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-transform active:scale-95 shadow-sm cursor-pointer ${
             isMe
-              ? "bg-sky-600 text-white hover:bg-sky-700"
-              : "bg-sky-100 text-sky-700 hover:bg-sky-200"
+              ? "bg-[#1E5E3A] text-white hover:bg-[#164a2e]"
+              : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
           }`}
           title={isPlaying ? "Pause" : "Play"}
         >
@@ -295,10 +295,10 @@ const VoiceNotePlayer = ({ att, isMe, onDownload, isDownloading }) => {
                 className={`flex-1 rounded-full min-w-[2px] transition-colors ${
                   isPlayed
                     ? isMe
-                      ? "bg-sky-600"
-                      : "bg-sky-600"
+                      ? "bg-emerald-700"
+                      : "bg-emerald-700"
                     : isMe
-                    ? "bg-sky-300/60"
+                    ? "bg-emerald-300/60"
                     : "bg-slate-200"
                 }`}
               />
@@ -313,8 +313,8 @@ const VoiceNotePlayer = ({ att, isMe, onDownload, isDownloading }) => {
           disabled={isDownloading}
           className={`p-2 rounded-xl transition-colors cursor-pointer flex-shrink-0 ${
             isMe
-              ? "text-sky-700 hover:text-sky-900 hover:bg-sky-200/60"
-              : "text-slate-400 hover:text-sky-600 hover:bg-slate-100"
+              ? "text-emerald-800 hover:text-emerald-950 hover:bg-emerald-200/60"
+              : "text-slate-400 hover:text-emerald-700 hover:bg-slate-100"
           }`}
           title="Download audio"
         >
@@ -328,7 +328,7 @@ const VoiceNotePlayer = ({ att, isMe, onDownload, isDownloading }) => {
 
       {/* Bottom Row: Length & File Size side-by-side */}
       <div className="flex items-center justify-between text-[11px] mt-1.5 px-0.5">
-        <span className={`font-medium ${isMe ? "text-sky-800/80" : "text-slate-500"}`}>
+        <span className={`font-medium ${isMe ? "text-emerald-900/80" : "text-slate-500"}`}>
           {duration > 0 && isFinite(duration)
             ? `${formatAudioTime(currentTime)} / ${formatAudioTime(duration)}`
             : formatAudioTime(currentTime)}
@@ -349,6 +349,35 @@ const formatTimeWithAmPm = (timestamp) => {
   hours = hours % 12;
   hours = hours ? hours : 12;
   return `${hours}:${minutes} ${ampm}`;
+};
+
+const getInitials = (userOrName, fallback = "?") => {
+  let name = "";
+  if (typeof userOrName === "string") {
+    name = userOrName;
+  } else if (userOrName && typeof userOrName === "object") {
+    name = userOrName.name || userOrName.employeeName || userOrName.firstName || userOrName.userName || "";
+    if (!name && userOrName.employeeId) {
+      name = userOrName.employeeId;
+    }
+  }
+  if (!name || typeof name !== "string") return fallback;
+  // Strip zero-width characters, non-breaking spaces, BOM, and leading/trailing whitespace
+  const cleaned = name.replace(/[\u200B-\u200D\uFEFF\u00A0\r\n\t]/g, "").trim();
+  if (!cleaned) return fallback;
+  // Match first alphanumeric character
+  const match = cleaned.match(/[a-zA-Z0-9]/);
+  return match ? match[0].toUpperCase() : (cleaned.charAt(0)?.toUpperCase() || fallback);
+};
+
+const getAvatarImage = (user) => {
+  if (!user || !user.profileImageUrl || typeof user.profileImageUrl !== "string") return null;
+  const url = user.profileImageUrl.trim();
+  if (!url) return null;
+  // Guard against wide company logos being rendered as personal user avatars
+  if (url.includes("1774247571292") || url.toLowerCase().includes("logo")) return null;
+  if (user.role === "admin" && (user.companyLogo === url || !url.startsWith("http"))) return null;
+  return url;
 };
 
 const getEmployeeRole = (emp) => {
@@ -2112,7 +2141,7 @@ const ConnectWithEmployee = () => {
   // RENDER
   // ─────────────────────────────────────────────────────────────────────────
   return (
-    <div className="flex w-full h-full min-h-[580px] bg-white font-sans overflow-hidden rounded-2xl md:rounded-3xl border border-slate-200/80 shadow-sm relative z-20">
+    <div className="flex w-full h-full min-h-[580px] bg-white font-sans overflow-hidden rounded-2xl md:rounded-3xl border border-slate-200/80 shadow-sm relative z-0">
       <Toaster position="top-right" toastOptions={{ style: { background: "#1e293b", color: "#fff", fontSize: "12px", padding: "8px 16px" } }} />
 
       {/* ── SIDEBAR ─────────────────────────────────────────────────────── */}
@@ -2121,8 +2150,8 @@ const ConnectWithEmployee = () => {
         <div className="p-4 bg-white border-b border-slate-100 text-slate-900 flex-shrink-0">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-sky-50 border border-sky-100 rounded-xl flex items-center justify-center">
-                <FaComments className="text-sky-600" size={18} />
+              <div className="w-10 h-10 bg-emerald-50 border border-emerald-100 rounded-xl flex items-center justify-center">
+                <FaComments className="text-emerald-700" size={18} />
               </div>
               <div>
                 <h2 className="font-black text-lg tracking-tight text-slate-900">ChatHub</h2>
@@ -2137,7 +2166,7 @@ const ConnectWithEmployee = () => {
             {chatMode === "groups" && (
               <button
                 onClick={() => setIsGroupModalOpen(true)}
-                className="bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 p-2 rounded-xl transition-all flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+                className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 p-2 rounded-xl transition-all flex items-center gap-1.5 text-xs font-bold cursor-pointer"
                 title="Create New Group"
               >
                 <FaPlus size={12} />
@@ -2151,7 +2180,7 @@ const ConnectWithEmployee = () => {
             <button
               onClick={() => setChatMode("direct")}
               className={`py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                chatMode === "direct" ? "bg-white text-sky-600 shadow-xs" : "text-slate-500 hover:text-slate-800"
+                chatMode === "direct" ? "bg-white text-emerald-700 shadow-xs font-black" : "text-slate-500 hover:text-slate-800"
               }`}
             >
               <FaComments size={13} />
@@ -2165,7 +2194,7 @@ const ConnectWithEmployee = () => {
             <button
               onClick={() => setChatMode("groups")}
               className={`py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                chatMode === "groups" ? "bg-white text-sky-600 shadow-xs" : "text-slate-500 hover:text-slate-800"
+                chatMode === "groups" ? "bg-white text-emerald-700 shadow-xs font-black" : "text-slate-500 hover:text-slate-800"
               }`}
             >
               <FaUserFriends size={13} />
@@ -2180,9 +2209,9 @@ const ConnectWithEmployee = () => {
 
           {/* Search bar */}
           <div className="relative group mb-2">
-            <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-sky-600 transition-colors" size={13} />
+            <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-emerald-600 transition-colors" size={13} />
             <input
-              className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none placeholder:text-slate-400 text-slate-800 focus:bg-white focus:border-sky-300 transition-all"
+              className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none placeholder:text-slate-400 text-slate-800 focus:bg-white focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200 transition-all"
               placeholder={chatMode === "direct" ? "Search colleagues..." : "Search teams & groups..."}
               value={directSearchTerm}
               onChange={e => setDirectSearchTerm(e.target.value)}
@@ -2200,7 +2229,7 @@ const ConnectWithEmployee = () => {
               <button
                 onClick={() => setActiveTab("all")}
                 className={`py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${
-                  activeTab === "all" ? "bg-sky-100 text-sky-700 shadow-2xs" : "text-slate-500 hover:text-slate-800"
+                  activeTab === "all" ? "bg-emerald-100/80 text-emerald-800 shadow-2xs font-extrabold" : "text-slate-500 hover:text-slate-800"
                 }`}
               >
                 All
@@ -2208,7 +2237,7 @@ const ConnectWithEmployee = () => {
               <button
                 onClick={() => setActiveTab("management")}
                 className={`py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${
-                  activeTab === "management" ? "bg-sky-100 text-sky-700 shadow-2xs" : "text-slate-500 hover:text-slate-800"
+                  activeTab === "management" ? "bg-emerald-100/80 text-emerald-800 shadow-2xs font-extrabold" : "text-slate-500 hover:text-slate-800"
                 }`}
               >
                 Manager/Admin
@@ -2216,7 +2245,7 @@ const ConnectWithEmployee = () => {
               <button
                 onClick={() => setActiveTab("colleagues")}
                 className={`py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${
-                  activeTab === "colleagues" ? "bg-sky-100 text-sky-700 shadow-2xs" : "text-slate-500 hover:text-slate-800"
+                  activeTab === "colleagues" ? "bg-emerald-100/80 text-emerald-800 shadow-2xs font-extrabold" : "text-slate-500 hover:text-slate-800"
                 }`}
               >
                 Employees
@@ -2256,20 +2285,35 @@ const ConnectWithEmployee = () => {
                       onClick={() => handleUserSwitch(emp)}
                       className={`flex items-center gap-3 px-3 py-2.5 rounded-2xl cursor-pointer mb-1.5 transition-all duration-200 ${
                         isActive
-                          ? "bg-sky-50 border border-sky-200/80 text-slate-900 shadow-2xs"
+                          ? "bg-[#ECFDF5] border border-emerald-200/90 text-slate-900 shadow-2xs"
                           : "hover:bg-slate-50 border border-transparent hover:border-slate-100"
                       } ${isSwitchingUser ? "pointer-events-none opacity-70" : ""}`}
                     >
                       {/* Avatar with WhatsApp Online Badge */}
                       <div className="relative flex-shrink-0">
                         <div
-                          className={`w-11 h-11 rounded-2xl flex items-center justify-center font-black text-sm ${
+                          className={`w-11 h-11 rounded-2xl flex items-center justify-center font-black text-sm overflow-hidden ${
                             isActive
-                              ? "bg-sky-200/70 border border-sky-300 text-sky-800"
-                              : "bg-sky-100 text-sky-700 border border-sky-200/60"
+                              ? "bg-emerald-200/80 border border-emerald-300 text-emerald-900"
+                              : "bg-[#E8F5E9] text-[#1E5E3A] border border-emerald-200/60"
                           }`}
                         >
-                          {emp.name?.charAt(0)?.toUpperCase()}
+                          {getAvatarImage(emp) ? (
+                            <img
+                              src={getAvatarImage(emp)}
+                              alt={emp.name || "User"}
+                              className="w-full h-full object-cover"
+                              onError={(e) => {
+                                e.currentTarget.style.display = "none";
+                                if (e.currentTarget.nextElementSibling) {
+                                  e.currentTarget.nextElementSibling.style.display = "flex";
+                                }
+                              }}
+                            />
+                          ) : null}
+                          <span className={getAvatarImage(emp) ? "hidden" : "flex items-center justify-center w-full h-full"}>
+                            {getInitials(emp)}
+                          </span>
                         </div>
                         {/* Glowing Presence Dot */}
                         {isOnline ? (
@@ -2289,7 +2333,7 @@ const ConnectWithEmployee = () => {
                       <div className="flex-1 overflow-hidden min-w-0">
                         <div className="flex justify-between items-center mb-0.5">
                           <div className="flex items-center gap-1.5 truncate">
-                            <p className={`text-sm font-bold truncate ${isActive ? "text-sky-950" : "text-slate-800"}`}>
+                            <p className={`text-sm font-bold truncate ${isActive ? "text-emerald-950 font-black" : "text-slate-800"}`}>
                               {emp.name}
                             </p>
                             {emp.role === "admin" && (
@@ -2303,11 +2347,11 @@ const ConnectWithEmployee = () => {
                               </span>
                             )}
                           </div>
-                          <span className={`text-[10px] font-medium flex-shrink-0 ml-1 ${isActive ? "text-sky-700" : "text-slate-400"}`}>
+                          <span className={`text-[10px] font-medium flex-shrink-0 ml-1 ${isActive ? "text-emerald-700 font-bold" : "text-slate-400"}`}>
                             {emp.lastMessageTime ? formatTimeWithAmPm(emp.lastMessageTime) : ""}
                           </span>
                         </div>
-                        <p className={`text-xs truncate font-medium ${isActive ? "text-sky-800/80" : "text-slate-500"}`}>
+                        <p className={`text-xs truncate font-medium ${isActive ? "text-emerald-800/80" : "text-slate-500"}`}>
                           {emp.lastMessage || getEmployeeRole(emp) || emp.department || emp.employeeId || "Start connecting"}
                         </p>
                       </div>
@@ -2327,7 +2371,7 @@ const ConnectWithEmployee = () => {
               <div className="space-y-1.5">
                 <button
                   onClick={() => setIsGroupModalOpen(true)}
-                  className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 rounded-2xl font-bold text-xs transition-all shadow-xs mb-3"
+                  className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 rounded-2xl font-bold text-xs transition-all shadow-xs mb-3"
                 >
                   <FaPlus size={12} />
                   <span>Create New Team / Group</span>
@@ -2348,7 +2392,7 @@ const ConnectWithEmployee = () => {
                         onClick={() => handleGroupSwitch(grp)}
                         className={`flex items-center gap-3 px-3 py-2.5 rounded-2xl cursor-pointer mb-1.5 transition-all duration-200 ${
                           isActive
-                            ? "bg-sky-50 border border-sky-200/80 text-slate-900 shadow-2xs"
+                            ? "bg-[#ECFDF5] border border-emerald-200/90 text-slate-900 shadow-2xs"
                             : "hover:bg-slate-50 border border-transparent hover:border-slate-100"
                         } ${isSwitchingUser ? "pointer-events-none opacity-70" : ""}`}
                       >
@@ -2356,29 +2400,29 @@ const ConnectWithEmployee = () => {
                         <div
                           className={`w-11 h-11 rounded-2xl flex items-center justify-center font-black text-sm flex-shrink-0 ${
                             isActive
-                              ? "bg-sky-200/70 border border-sky-300 text-sky-800"
-                              : "bg-sky-100 text-sky-700 border border-sky-200/60"
+                              ? "bg-emerald-200/80 border border-emerald-300 text-emerald-900"
+                              : "bg-[#E8F5E9] text-[#1E5E3A] border border-emerald-200/60"
                           }`}
                         >
-                          {grp.name?.charAt(0)?.toUpperCase()}
+                          {getInitials(grp?.name, "G")}
                         </div>
 
                         {/* Content Info */}
                         <div className="flex-1 overflow-hidden min-w-0">
                           <div className="flex justify-between items-center mb-0.5">
                             <div className="flex items-center gap-1.5 truncate">
-                              <p className={`text-sm font-bold truncate ${isActive ? "text-sky-950" : "text-slate-800"}`}>
+                              <p className={`text-sm font-bold truncate ${isActive ? "text-emerald-950 font-black" : "text-slate-800"}`}>
                                 {grp.name}
                               </p>
-                              <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full uppercase bg-sky-100 text-sky-700">
+                              <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full uppercase bg-emerald-100 text-emerald-800">
                                 Group
                               </span>
                             </div>
-                            <span className={`text-[10px] font-medium flex-shrink-0 ml-1 ${isActive ? "text-sky-700" : "text-slate-400"}`}>
+                            <span className={`text-[10px] font-medium flex-shrink-0 ml-1 ${isActive ? "text-emerald-700 font-bold" : "text-slate-400"}`}>
                               {grp.lastMessage?.timestamp ? formatTimeWithAmPm(grp.lastMessage.timestamp) : ""}
                             </span>
                           </div>
-                          <p className={`text-xs truncate font-medium ${isActive ? "text-sky-800/80" : "text-slate-500"}`}>
+                          <p className={`text-xs truncate font-medium ${isActive ? "text-emerald-800/80" : "text-slate-500"}`}>
                             {(() => {
                               if (!grp.lastMessage?.text) return `${grp.members?.length || 0} members`;
                               const isSystemMsg = grp.lastMessage.senderName === "System" || grp.lastMessage.isSystem || grp.lastMessage.systemAction;
@@ -2408,11 +2452,11 @@ const ConnectWithEmployee = () => {
       </div>
 
       {/* ── CHAT AREA ───────────────────────────────────────────────────── */}
-      <div className={`${!isSidebarOpen ? "flex w-full" : "hidden md:flex flex-1"} flex-col h-full bg-slate-50 relative overflow-hidden`}>
+      <div className={`${!isSidebarOpen ? "flex w-full" : "hidden md:flex flex-1"} flex-col h-full bg-[#F9FCF9] relative overflow-hidden`}>
         {selectedChatUser || selectedGroup ? (
           <>
             {/* Chat Top Header */}
-            <header className="h-16 flex items-center justify-between px-4 md:px-6 border-b border-slate-200 bg-white/90 backdrop-blur-md shadow-xs z-40 flex-shrink-0">
+            <header className="h-16 flex items-center justify-between px-4 md:px-6 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-xs z-40 flex-shrink-0">
               <div className="flex items-center gap-3 md:gap-4 overflow-hidden">
                 {/* Mobile Back Button */}
                 <button
@@ -2425,8 +2469,23 @@ const ConnectWithEmployee = () => {
                 {selectedChatUser ? (
                   // 1-on-1 Header Avatar
                   <div className="relative flex-shrink-0">
-                    <div className="w-10 h-10 md:w-11 md:h-11 bg-sky-100 text-sky-700 border border-sky-200/60 flex items-center justify-center rounded-2xl font-black text-base">
-                      {selectedChatUser.name?.charAt(0)?.toUpperCase()}
+                    <div className="w-10 h-10 md:w-11 md:h-11 bg-emerald-100 text-emerald-800 border border-emerald-200/70 flex items-center justify-center rounded-2xl font-black text-base overflow-hidden">
+                      {getAvatarImage(selectedChatUser) ? (
+                        <img
+                          src={getAvatarImage(selectedChatUser)}
+                          alt={selectedChatUser.name || "User"}
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                            if (e.currentTarget.nextElementSibling) {
+                              e.currentTarget.nextElementSibling.style.display = "flex";
+                            }
+                          }}
+                        />
+                      ) : null}
+                      <span className={getAvatarImage(selectedChatUser) ? "hidden" : "flex items-center justify-center w-full h-full"}>
+                        {getInitials(selectedChatUser)}
+                      </span>
                     </div>
                     {onlineUserIds.has(selectedChatUser._id?.toString()) && (
                       <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full ring-1 ring-emerald-400" />
@@ -2434,8 +2493,8 @@ const ConnectWithEmployee = () => {
                   </div>
                 ) : (
                   // Group Header Avatar
-                  <div className="w-10 h-10 md:w-11 md:h-11 bg-gradient-to-br from-indigo-600 to-purple-700 text-white flex items-center justify-center rounded-2xl font-black text-base shadow-sm flex-shrink-0">
-                    {selectedGroup?.name?.charAt(0)?.toUpperCase()}
+                  <div className="w-10 h-10 md:w-11 md:h-11 bg-gradient-to-br from-emerald-600 to-teal-700 text-white flex items-center justify-center rounded-2xl font-black text-base shadow-sm flex-shrink-0">
+                    {getInitials(selectedGroup?.name, "G")}
                   </div>
                 )}
 
@@ -2465,7 +2524,7 @@ const ConnectWithEmployee = () => {
                   <div className="flex items-center gap-2">
                     {selectedChatUser ? (
                       typingUsers.has(selectedChatUser._id?.toString()) ? (
-                        <span className="text-xs text-blue-600 font-bold tracking-wide animate-pulse">typing...</span>
+                        <span className="text-xs text-emerald-700 font-bold tracking-wide animate-pulse">typing...</span>
                       ) : onlineUserIds.has(selectedChatUser._id?.toString()) ? (
                         <span className="text-xs font-bold text-emerald-600 flex items-center gap-1.5">
                           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -2595,18 +2654,18 @@ const ConnectWithEmployee = () => {
             </header>
 
             {/* Chat Messages Body */}
-            <div ref={chatContainerRef} className="flex-1 overflow-y-auto bg-slate-50/70 custom-scrollbar p-3 md:p-6" style={{ minHeight: 0 }}>
+            <div ref={chatContainerRef} className="flex-1 overflow-y-auto chat-bubbles-wallpaper custom-scrollbar p-3 md:p-6" style={{ minHeight: 0 }}>
               {isSwitchingUser || isChatLoading ? (
                 <div className="flex flex-col items-center justify-center h-full gap-3">
-                  <div className="w-10 h-10 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
+                  <div className="w-10 h-10 border-4 border-emerald-200 border-t-[#1E5E3A] rounded-full animate-spin" />
                   <p className="text-xs font-black text-slate-400 uppercase tracking-widest">
                     {isSwitchingUser ? "Loading chat..." : "Syncing history"}
                   </p>
                 </div>
               ) : directMessages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-slate-400 p-8 text-center">
-                  <div className="w-16 h-16 bg-white rounded-3xl flex items-center justify-center mb-4 shadow-sm border border-slate-100">
-                    <FaComments className="text-blue-500" size={26} />
+                  <div className="w-16 h-16 bg-white rounded-3xl flex items-center justify-center mb-4 shadow-sm border border-emerald-100">
+                    <FaComments className="text-emerald-600" size={26} />
                   </div>
                   <h3 className="text-base font-black text-slate-800 mb-1">
                     {selectedChatUser ? "Direct Conversation" : `Welcome to ${selectedGroup?.name}`}
@@ -2623,7 +2682,7 @@ const ConnectWithEmployee = () => {
                     <div key={date} className="space-y-3">
                       {/* Date Divider */}
                       <div className="flex justify-center py-2">
-                        <span className="bg-white text-slate-500 text-[10px] font-black px-3.5 py-1 rounded-full uppercase tracking-wider shadow-xs border border-slate-200/60">
+                        <span className="bg-emerald-100/70 text-emerald-800 text-[10px] font-black px-3.5 py-1 rounded-full uppercase tracking-wider shadow-xs border border-emerald-200/50">
                           {date}
                         </span>
                       </div>
@@ -2770,7 +2829,7 @@ const ConnectWithEmployee = () => {
                                     <div
                                       className={`px-4 py-2.5 rounded-2xl shadow-xs transition-all relative ${
                                         isMe
-                                          ? "bg-[#E0F2FE] text-[#0C4A6E] border border-sky-200/80 rounded-tr-none"
+                                          ? "bg-[#E8F5E9] text-[#143B22] border border-emerald-200/80 rounded-tr-none"
                                           : "bg-white text-slate-800 border border-slate-200/80 rounded-tl-none"
                                       } ${isPending ? "opacity-75" : ""}`}
                                     >
@@ -2842,7 +2901,7 @@ const ConnectWithEmployee = () => {
                                                   disabled={downloadingAttachmentKey === `${msg._id}-${i}`}
                                                   className={`w-full text-left flex items-center gap-3 p-2.5 rounded-xl transition-all cursor-pointer disabled:opacity-70 group ${
                                                     isMe
-                                                      ? "bg-white/75 hover:bg-white text-[#0C4A6E] border border-sky-200/70"
+                                                      ? "bg-white/85 hover:bg-white text-[#143B22] border border-emerald-200/70"
                                                       : "bg-slate-100 hover:bg-slate-200 text-slate-800"
                                                   }`}
                                                 >
@@ -2867,13 +2926,13 @@ const ConnectWithEmployee = () => {
                                                       })()}
                                                     </div>
                                                     {att.fileSize > 0 && (
-                                                      <p className={`text-[10px] mt-0.5 ${isMe ? "text-sky-700/80" : "text-slate-500"}`}>
+                                                      <p className={`text-[10px] mt-0.5 ${isMe ? "text-emerald-800/80" : "text-slate-500"}`}>
                                                         {formatFileSize(att.fileSize)}
                                                       </p>
                                                     )}
                                                   </div>
                                                   <div className={`p-1.5 rounded-lg transition-colors flex-shrink-0 ${
-                                                    isMe ? "hover:bg-sky-200/60 text-sky-700" : "hover:bg-slate-300 text-slate-600"
+                                                    isMe ? "hover:bg-emerald-100 text-emerald-800" : "hover:bg-slate-300 text-slate-600"
                                                   }`}>
                                                     {downloadingAttachmentKey === `${msg._id}-${i}` ? (
                                                       <FaSpinner size={13} className="animate-spin" />
@@ -2891,7 +2950,7 @@ const ConnectWithEmployee = () => {
                                       {/* Timestamp & Double Ticks */}
                                       <div
                                         className={`flex items-center justify-end gap-1.5 mt-1.5 ${
-                                          isMe ? "text-sky-700/75" : "text-slate-400"
+                                          isMe ? "text-emerald-800/75" : "text-slate-400"
                                         }`}
                                       >
                                         {msg.isEdited && (
@@ -2904,12 +2963,12 @@ const ConnectWithEmployee = () => {
                                         </span>
                                         {isMe && (
                                           isPending ? (
-                                            <div className="w-2.5 h-2.5 border border-sky-300 border-t-sky-600 rounded-full animate-spin" />
+                                            <div className="w-2.5 h-2.5 border border-emerald-300 border-t-emerald-700 rounded-full animate-spin" />
                                           ) : (
-                                            // WhatsApp Cyan Double Ticks when Read
+                                            // WhatsApp Cyan / Soft Green Double Ticks when Read
                                             <FaCheckDouble
                                               className={`text-[11px] ${
-                                                msg.isRead ? "text-sky-600" : "opacity-45"
+                                                msg.isRead ? "text-emerald-600" : "opacity-45"
                                               }`}
                                               title={msg.isRead ? "Read" : "Delivered"}
                                             />
@@ -3060,7 +3119,7 @@ const ConnectWithEmployee = () => {
               )}
 
               {/* Main Input Row */}
-              <div className="max-w-4xl mx-auto flex items-end gap-2 bg-slate-100 rounded-2xl px-2 py-1.5 border border-slate-200 focus-within:bg-white focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 transition-all">
+              <div className="max-w-4xl mx-auto flex items-end gap-2 bg-slate-100 rounded-2xl px-2 py-1.5 border border-slate-200 focus-within:bg-white focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100 transition-all">
                 {isRecording ? (
                   <div className="flex-1 flex items-center justify-between gap-3 px-3 py-2 bg-red-50 rounded-xl border border-red-200 animate-pulse">
                     <div className="flex items-center gap-2">
@@ -3114,11 +3173,11 @@ const ConnectWithEmployee = () => {
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       disabled={isUploadingFile}
-                      className="p-2.5 rounded-xl text-slate-500 hover:text-blue-600 hover:bg-white transition-all disabled:opacity-50 cursor-pointer"
+                      className="p-2.5 rounded-xl text-slate-500 hover:text-emerald-700 hover:bg-white transition-all disabled:opacity-50 cursor-pointer"
                       title="Attach photo, video, audio, document, presentation, archive, or code/data file"
                     >
                       {isUploadingFile ? (
-                        <FaSpinner className="animate-spin text-blue-600" size={17} />
+                        <FaSpinner className="animate-spin text-emerald-600" size={17} />
                       ) : (
                         <FaPaperclip size={17} />
                       )}
@@ -3143,8 +3202,8 @@ const ConnectWithEmployee = () => {
                         onClick={() => setShowEmojiPicker(v => !v)}
                         className={`p-2.5 rounded-xl transition-all cursor-pointer ${
                           showEmojiPicker
-                            ? "bg-blue-600 text-white shadow-sm"
-                            : "text-slate-500 hover:text-blue-600 hover:bg-white"
+                            ? "bg-[#1E5E3A] text-white shadow-sm"
+                            : "text-slate-500 hover:text-emerald-700 hover:bg-white"
                         }`}
                         title="Insert emoji"
                       >
@@ -3188,22 +3247,25 @@ const ConnectWithEmployee = () => {
                         isSwitchingUser ||
                         isChatLoading
                       }
-                      className={`p-3 rounded-xl transition-all flex items-center justify-center flex-shrink-0 ${
+                      className={`px-4 sm:px-5 py-2 sm:py-2.5 rounded-full font-bold text-xs transition-all flex items-center justify-center gap-1.5 flex-shrink-0 ${
                         (directMsgText.trim() || attachedFiles.length > 0) &&
                         !sendingMessage &&
                         !isSwitchingUser &&
                         !isChatLoading
-                          ? "bg-sky-600 hover:bg-sky-700 text-white shadow-sm active:scale-95 cursor-pointer"
+                          ? "bg-[#1E5E3A] hover:bg-[#164a2e] text-white shadow-sm active:scale-95 cursor-pointer"
                           : "bg-slate-200 text-slate-400 cursor-not-allowed"
                       }`}
                       title="Send message"
                     >
                       {sendingMessage ? (
-                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                       ) : editingMessageId ? (
-                        <FaCheck size={15} />
+                        <>
+                          <FaCheck size={12} />
+                          <span>Update</span>
+                        </>
                       ) : (
-                        <FaPaperPlane size={15} />
+                        <span>Send</span>
                       )}
                     </button>
                   </>
@@ -3213,33 +3275,60 @@ const ConnectWithEmployee = () => {
           </>
         ) : (
           // Empty State
-          <div className={`${!isSidebarOpen ? "flex" : "hidden md:flex"} flex-1 flex-col items-center justify-center bg-slate-50/40 h-full p-6`}>
-            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex flex-col items-center max-w-sm text-center">
-              <div className="w-20 h-20 bg-sky-100 border border-sky-200/80 rounded-3xl shadow-sm flex items-center justify-center mb-6 text-sky-600">
-                <FaUsers size={36} />
+          <div className={`${!isSidebarOpen ? "flex" : "hidden md:flex"} flex-1 flex-col items-center justify-center bg-[#F9FCF9] h-full p-8`}>
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ duration: 0.25 }}
+              className="flex flex-col items-center max-w-md text-center px-4"
+            >
+              {/* Overlapping Translucent Mint Chat Bubbles with Ambient Glow */}
+              <div className="relative mb-6 flex items-center justify-center">
+                <div className="absolute w-28 h-28 bg-emerald-400/25 rounded-full blur-2xl pointer-events-none" />
+                <svg
+                  className="w-24 h-20 relative z-10 drop-shadow-xs"
+                  viewBox="0 0 110 90"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  {/* Top-Left Bubble */}
+                  <path
+                    d="M48 12C30 12 16 23 16 36.5C16 41.8 18.5 46.7 22.8 50.5L18 62L31.5 58.6C36.3 60.1 42 61 48 61C66 61 80 50 80 36.5C80 23 66 12 48 12Z"
+                    className="fill-emerald-100/70 stroke-[#1E5E3A]"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  {/* Bottom-Right Bubble (Overlapping) */}
+                  <path
+                    d="M64 28C48 28 35 37.5 35 49.5C35 61.5 48 71 64 71C69.3 71 74.3 70.3 78.8 69.2L91 73L87.5 61.5C91 58 93 53.8 93 49.5C93 37.5 80 28 64 28Z"
+                    className="fill-emerald-50/90 stroke-[#164a2e]"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
               </div>
-              <h3 className="text-xl font-black text-slate-800 mb-2">Team Conversations</h3>
-              <p className="text-xs text-slate-500 mb-8 leading-relaxed">
-                Connect in real-time with colleagues across your company. Share messages, files, and collaborate in Microsoft Teams-style groups.
+
+              {/* Headline */}
+              <h3 className="text-2xl md:text-3xl font-extrabold text-slate-800 tracking-tight mb-3">
+                Great things start with a simple hello.
+              </h3>
+
+              {/* Subtitle */}
+              <p className="text-sm text-slate-500 max-w-sm mb-6 leading-relaxed font-normal">
+                Share quick updates, exchange files, and make teamwork feel effortless.
               </p>
-              <div className="space-y-2 w-full text-left">
-                <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="text-xs font-bold text-slate-700">Real-Time Online Presence & Last Seen</span>
-                </div>
-                <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
-                  <FaUserFriends className="text-indigo-600" size={14} />
-                  <span className="text-xs font-bold text-slate-700">Teams-style Multi-role Group Conversations</span>
-                </div>
-                <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
-                  <FaCheckDouble className="text-cyan-500" size={14} />
-                  <span className="text-xs font-bold text-slate-700">Instant Read Receipts & Emoji Reactions</span>
-                </div>
+
+              {/* Real-time Collaboration Pill Badge */}
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-50/90 border border-emerald-200/70 text-emerald-800 text-xs font-semibold shadow-xs">
+                <span className="text-emerald-600">⚡</span>
+                <span>Real-time team collaboration</span>
               </div>
 
               <button
                 onClick={() => setIsSidebarOpen(true)}
-                className="md:hidden mt-6 w-full bg-blue-600 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider shadow-md"
+                className="md:hidden mt-8 w-full bg-[#1E5E3A] hover:bg-[#164a2e] text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider shadow-md transition-colors"
               >
                 Open Contacts & Teams
               </button>
@@ -3348,8 +3437,23 @@ const ConnectWithEmployee = () => {
                             }`}
                           >
                             <div className="flex items-center gap-2.5 truncate">
-                              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-600 text-white flex items-center justify-center font-bold text-xs flex-shrink-0">
-                                {c.name?.charAt(0)?.toUpperCase()}
+                              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-600 text-white flex items-center justify-center font-bold text-xs flex-shrink-0 overflow-hidden">
+                                {getAvatarImage(c) ? (
+                                  <img
+                                    src={getAvatarImage(c)}
+                                    alt={c.name || "User"}
+                                    className="w-full h-full object-cover"
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = "none";
+                                      if (e.currentTarget.nextElementSibling) {
+                                        e.currentTarget.nextElementSibling.style.display = "flex";
+                                      }
+                                    }}
+                                  />
+                                ) : null}
+                                <span className={getAvatarImage(c) ? "hidden" : "flex items-center justify-center w-full h-full"}>
+                                  {getInitials(c)}
+                                </span>
                               </div>
                               <div className="truncate">
                                 <p className="text-xs font-bold text-slate-800 truncate">{c.name}</p>
@@ -3467,8 +3571,23 @@ const ConnectWithEmployee = () => {
                             }`}
                           >
                             <div className="flex items-center gap-2.5 truncate">
-                              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center font-bold text-xs flex-shrink-0">
-                                {c.name?.charAt(0)?.toUpperCase()}
+                              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center font-bold text-xs flex-shrink-0 overflow-hidden">
+                                {getAvatarImage(c) ? (
+                                  <img
+                                    src={getAvatarImage(c)}
+                                    alt={c.name || "User"}
+                                    className="w-full h-full object-cover"
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = "none";
+                                      if (e.currentTarget.nextElementSibling) {
+                                        e.currentTarget.nextElementSibling.style.display = "flex";
+                                      }
+                                    }}
+                                  />
+                                ) : null}
+                                <span className={getAvatarImage(c) ? "hidden" : "flex items-center justify-center w-full h-full"}>
+                                  {getInitials(c)}
+                                </span>
                               </div>
                               <div className="truncate">
                                 <p className="text-xs font-bold text-slate-800 truncate">{c.name}</p>
@@ -3528,7 +3647,7 @@ const ConnectWithEmployee = () => {
               <div className="p-5 bg-gradient-to-r from-indigo-600 to-purple-600 text-white flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center font-black text-lg">
-                    {selectedGroup.name?.charAt(0)?.toUpperCase()}
+                    {getInitials(selectedGroup?.name, "G")}
                   </div>
                   <div>
                     <h3 className="font-black text-lg">{selectedGroup.name}</h3>
@@ -3578,8 +3697,23 @@ const ConnectWithEmployee = () => {
                       <div key={idx} className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100/80">
                         <div className="flex items-center gap-3">
                           <div className="relative">
-                            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-500 text-white font-bold flex items-center justify-center text-xs">
-                              {m.user?.name?.charAt(0)?.toUpperCase() || "M"}
+                            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-500 text-white font-bold flex items-center justify-center text-xs overflow-hidden">
+                              {getAvatarImage(m.user) ? (
+                                <img
+                                  src={getAvatarImage(m.user)}
+                                  alt={m.user?.name || "Member"}
+                                  className="w-full h-full object-cover"
+                                  onError={(e) => {
+                                    e.currentTarget.style.display = "none";
+                                    if (e.currentTarget.nextElementSibling) {
+                                      e.currentTarget.nextElementSibling.style.display = "flex";
+                                    }
+                                  }}
+                                />
+                              ) : null}
+                              <span className={getAvatarImage(m.user) ? "hidden" : "flex items-center justify-center w-full h-full"}>
+                                {getInitials(m.user, "M")}
+                              </span>
                             </div>
                             <span className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${isOnline ? "bg-emerald-500" : "bg-slate-300"}`} />
                           </div>
@@ -3652,8 +3786,23 @@ const ConnectWithEmployee = () => {
                 >
                   <FaTimes size={14} />
                 </button>
-                <div className="w-16 h-16 rounded-2xl bg-white/20 mx-auto mb-3 flex items-center justify-center text-2xl font-black border-2 border-white/30">
-                  {selectedChatUser.name?.charAt(0)?.toUpperCase()}
+                <div className="w-16 h-16 rounded-2xl bg-white/20 mx-auto mb-3 flex items-center justify-center text-2xl font-black border-2 border-white/30 overflow-hidden">
+                  {getAvatarImage(selectedChatUser) ? (
+                    <img
+                      src={getAvatarImage(selectedChatUser)}
+                      alt={selectedChatUser.name || "User"}
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                        if (e.currentTarget.nextElementSibling) {
+                          e.currentTarget.nextElementSibling.style.display = "flex";
+                        }
+                      }}
+                    />
+                  ) : null}
+                  <span className={getAvatarImage(selectedChatUser) ? "hidden" : "flex items-center justify-center w-full h-full"}>
+                    {getInitials(selectedChatUser)}
+                  </span>
                 </div>
                 <h3 className="font-black text-lg">{selectedChatUser.name}</h3>
                 <p className="text-xs text-blue-100 font-medium mt-0.5">

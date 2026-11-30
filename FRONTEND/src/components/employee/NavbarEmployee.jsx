@@ -100,7 +100,7 @@ const NavbarEmployee = ({ currentTheme, onThemeChange, setMobileOpen }) => {
       )}
 
       {/* Navbar — no changes to existing structure/logic below */}
-      <nav className="h-16 bg-gradient-to-r from-blue-600 via-blue-500 to-blue-700 flex items-center justify-between px-4 sm:px-6 shadow-lg relative z-10">
+      <nav className="h-16 bg-gradient-to-r from-blue-600 via-blue-500 to-blue-700 flex items-center justify-between px-4 sm:px-6 shadow-lg relative z-30">
 
         {/* Logo */}
         <div className="flex items-center gap-3">

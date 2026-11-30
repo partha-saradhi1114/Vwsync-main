@@ -104,7 +104,7 @@ const AttendanceComparisonModal = ({ isOpen, onClose, selectedStats, employeeIma
             <div key={emp.employeeId} className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden hover:shadow-md transition-shadow">
               <div className="p-5 border-b border-gray-100 bg-white flex items-center gap-4">
                 <div className="w-16 h-16 rounded-full border border-gray-200 overflow-hidden bg-gray-50 flex-shrink-0">
-                  {employeeImages[emp.employeeId] ? (<img src={employeeImages[emp.employeeId]} className="w-full h-full object-cover" alt="" />) : (<div className="w-full h-full flex items-center justify-center font-bold text-2xl text-gray-400">{emp.employeeName.charAt(0)}</div>)}
+                  {employeeImages[emp.employeeId] ? (<img src={employeeImages[emp.employeeId]} className="w-full h-full object-cover" alt="" />) : (<div className="w-full h-full flex items-center justify-center font-bold text-2xl text-gray-400">{((emp.employeeName || emp.name || "U").trim().charAt(0) || "U").toUpperCase()}</div>)}
                 </div>
                 <div><h4 className="font-bold text-lg text-gray-800 leading-tight">{emp.employeeName}</h4><p className="text-sm font-mono text-gray-500 mt-0.5">{emp.supportAdminId || emp.employeeId}</p></div>
               </div>
@@ -384,7 +384,7 @@ const AttendanceDetailModal = ({ isOpen, onClose, employeeData, shiftsMap, holid
       <div className="p-4 sm:p-5 border-b border-gray-100 flex flex-col sm:flex-row justify-between items-center gap-4 bg-white shrink-0 z-20">
         <div className="flex items-center gap-3 sm:gap-4 w-full sm:w-auto">
           <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border border-gray-200 flex items-center justify-center text-gray-500 font-bold sm:text-xl overflow-hidden bg-gray-50 shrink-0">
-            {profilePic ? <img src={profilePic} alt={employeeData.name} className="w-full h-full object-cover" /> : (employeeData.name || "U").charAt(0)}
+            {profilePic ? <img src={profilePic} alt={employeeData.name} className="w-full h-full object-cover" /> : ((employeeData.name || "U").trim().charAt(0) || "U").toUpperCase()}
           </div>
           <div className="min-w-0">
             <h3 className="text-lg sm:text-xl font-bold text-gray-800 truncate">{employeeData.name}</h3>
@@ -639,7 +639,7 @@ const StatusListModal = ({ isOpen, onClose, title, employees, employeeImages, al
                         <td className="px-4 sm:px-6 py-4">
                           <div className="flex items-center gap-3 sm:gap-4">
                             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-gray-500 font-bold border border-gray-200 overflow-hidden bg-gray-50 shrink-0">
-                              {profilePic ? <img src={profilePic} alt="" className="w-full h-full object-cover" /> : (emp.name || emp.employeeName || "U").charAt(0)}
+                              {profilePic ? <img src={profilePic} alt="" className="w-full h-full object-cover" /> : ((emp.name || emp.employeeName || "U").trim().charAt(0) || "U").toUpperCase()}
                             </div>
                             <div className="min-w-0">
                               <p className="font-bold text-gray-800 text-xs sm:text-sm truncate">{emp.name || emp.employeeName || employeeInfo.name}</p>
@@ -687,7 +687,7 @@ const StatusListModal = ({ isOpen, onClose, title, employees, employeeImages, al
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full flex items-center justify-center text-gray-500 font-bold border border-gray-200 overflow-hidden bg-gray-50">
-                          {profilePic ? <img src={profilePic} alt="" className="w-full h-full object-cover" /> : (emp.name || emp.employeeName || "U").charAt(0)}
+                          {profilePic ? <img src={profilePic} alt="" className="w-full h-full object-cover" /> : ((emp.name || emp.employeeName || "U").trim().charAt(0) || "U").toUpperCase()}
                         </div>
                         <div>
                           <p className="font-bold text-gray-800 text-sm">{emp.name || emp.employeeName || employeeInfo.name}</p>
@@ -1325,7 +1325,7 @@ const SupportAdminAttendance = () => {
                         <td className="px-4 sm:px-6 py-4">
                           <div className="flex items-center gap-3 sm:gap-4">
                             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-gray-200 flex items-center justify-center text-gray-500 font-bold overflow-hidden bg-gray-50 cursor-pointer hover:shadow-md transition-shadow shrink-0" onClick={() => profilePic && setPreviewImage(profilePic)}>
-                              {profilePic ? <img src={profilePic} alt="" className="w-full h-full object-cover" /> : (item.supportAdminName || "U").charAt(0)}
+                              {profilePic ? <img src={profilePic} alt="" className="w-full h-full object-cover" /> : ((item.supportAdminName || "U").trim().charAt(0) || "U").toUpperCase()}
                             </div>
                             <div className="min-w-0">
                               <div className="font-bold text-gray-800 text-xs sm:text-sm truncate">{item.supportAdminName}</div>
@@ -1439,7 +1439,7 @@ const SupportAdminAttendance = () => {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full border border-gray-200 flex items-center justify-center text-gray-500 font-bold overflow-hidden bg-gray-50 shrink-0" onClick={() => profilePic && setPreviewImage(profilePic)}>
-                          {profilePic ? <img src={profilePic} alt="" className="w-full h-full object-cover" /> : (item.supportAdminName || "U").charAt(0)}
+                          {profilePic ? <img src={profilePic} alt="" className="w-full h-full object-cover" /> : ((item.supportAdminName || "U").trim().charAt(0) || "U").toUpperCase()}
                         </div>
                         <div className="min-w-0">
                           <div className="font-bold text-gray-800 text-sm truncate">{item.supportAdminName}</div>
@@ -1570,7 +1570,7 @@ const SupportAdminAttendance = () => {
                         <td className="px-4 sm:px-6 py-4">
                           <div className="flex items-center gap-3 sm:gap-4">
                             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-gray-200 flex items-center justify-center text-gray-500 font-bold overflow-hidden bg-gray-50 cursor-pointer hover:shadow-md transition-shadow shrink-0" onClick={() => profilePic && setPreviewImage(profilePic)}>
-                              {profilePic ? <img src={profilePic} alt="" className="w-full h-full object-cover" /> : (emp.employeeName || "U").charAt(0)}
+                              {profilePic ? <img src={profilePic} alt="" className="w-full h-full object-cover" /> : ((emp.employeeName || "U").trim().charAt(0) || "U").toUpperCase()}
                             </div>
                             <div className="min-w-0">
                               <div className="font-bold text-gray-800 text-xs sm:text-sm truncate">{emp.employeeName}</div>
@@ -1610,7 +1610,7 @@ const SupportAdminAttendance = () => {
                       <div className="flex items-center gap-3">
                         {isCompareMode && (<input type="checkbox" className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer" checked={selectedCompareIds.includes(emp.employeeId)} onChange={() => toggleSelection(emp.employeeId)} />)}
                         <div className="w-10 h-10 rounded-full border border-gray-200 flex items-center justify-center text-gray-500 font-bold overflow-hidden bg-gray-50 shrink-0" onClick={() => profilePic && setPreviewImage(profilePic)}>
-                          {profilePic ? <img src={profilePic} alt="" className="w-full h-full object-cover" /> : (emp.employeeName || "U").charAt(0)}
+                          {profilePic ? <img src={profilePic} alt="" className="w-full h-full object-cover" /> : ((emp.employeeName || "U").trim().charAt(0) || "U").toUpperCase()}
                         </div>
                         <div className="min-w-0">
                           <div className="font-bold text-gray-800 text-sm truncate">{emp.employeeName}</div>

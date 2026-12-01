@@ -370,15 +370,9 @@ const getInitials = (userOrName, fallback = "?") => {
   return match ? match[0].toUpperCase() : (cleaned.charAt(0)?.toUpperCase() || fallback);
 };
 
-const getAvatarImage = (user) => {
-  if (!user || !user.profileImageUrl || typeof user.profileImageUrl !== "string") return null;
-  const url = user.profileImageUrl.trim();
-  if (!url) return null;
-  // Guard against wide company logos being rendered as personal user avatars
-  if (url.includes("1774247571292") || url.toLowerCase().includes("logo")) return null;
-  if (user.role === "admin" && (user.companyLogo === url || !url.startsWith("http"))) return null;
-  return url;
-};
+// Uniform initial-based avatars in ChatHub so all contacts/headers share the same clean look
+// without altering database profileImageUrl records used by Portfolio/Profile pages.
+const getAvatarImage = () => null;
 
 const getEmployeeRole = (emp) => {
   if (!emp) return "Employee";
@@ -2336,16 +2330,6 @@ const ConnectWithEmployee = () => {
                             <p className={`text-sm font-bold truncate ${isActive ? "text-emerald-950 font-black" : "text-slate-800"}`}>
                               {emp.name}
                             </p>
-                            {emp.role === "admin" && (
-                              <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full uppercase bg-purple-100 text-purple-700">
-                                Admin
-                              </span>
-                            )}
-                            {emp.role === "manager" && (
-                              <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full uppercase bg-emerald-100 text-emerald-700">
-                                Manager
-                              </span>
-                            )}
                           </div>
                           <span className={`text-[10px] font-medium flex-shrink-0 ml-1 ${isActive ? "text-emerald-700 font-bold" : "text-slate-400"}`}>
                             {emp.lastMessageTime ? formatTimeWithAmPm(emp.lastMessageTime) : ""}
@@ -2503,16 +2487,6 @@ const ConnectWithEmployee = () => {
                     <h3 className="text-sm md:text-base font-black text-slate-800 truncate leading-tight">
                       {selectedChatUser ? selectedChatUser.name : selectedGroup?.name}
                     </h3>
-                    {selectedChatUser && (
-                      <>
-                        {selectedChatUser.role === "admin" && (
-                          <span className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase bg-purple-100 text-purple-700">Admin</span>
-                        )}
-                        {selectedChatUser.role === "manager" && (
-                          <span className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase bg-emerald-100 text-emerald-700">Manager</span>
-                        )}
-                      </>
-                    )}
                     {selectedGroup && (
                       <span className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase bg-indigo-100 text-indigo-700">
                         {selectedGroup.members?.length || 0} members

@@ -87,7 +87,7 @@ router.get("/", protect, async (req, res) => {
    ✉️ CREATE NOTICE (SCOPED)
    FIXED: Ensures companyId and adminId are consistently saved
 ============================================================================ */
-router.post("/", protect, async (req, res) => {
+router.post("/", protect, onlyAdmin, async (req, res) => {
   try {
     const { title, description, recipients, companyId, meetingDate, meetingTime } = req.body;
     
@@ -242,7 +242,7 @@ router.post("/", protect, async (req, res) => {
 /* ============================================================================
    🛠️ UPDATE NOTICE
 ============================================================================ */
-router.put("/:id", protect, async (req, res) => {
+router.put("/:id", protect, onlyAdmin, async (req, res) => {
   try {
     const notice = await Notice.findById(req.params.id);
     if (!notice) return res.status(404).json({ message: "Notice not found" });
@@ -283,7 +283,7 @@ router.put("/:id", protect, async (req, res) => {
 /* ============================================================================
    🗑️ DELETE NOTICE
 ============================================================================ */
-router.delete("/:id", protect, async (req, res) => {
+router.delete("/:id", protect, onlyAdmin, async (req, res) => {
   try {
     const notice = await Notice.findById(req.params.id);
     if (!notice) return res.status(404).json({ message: "Notice not found" });

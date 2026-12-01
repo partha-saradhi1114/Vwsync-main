@@ -68,6 +68,12 @@ import api, {
 import { useNavigate, Link } from "react-router-dom";
 import ImageCropModal from "./ImageCropModal";
 import EmployeeQRCodeModal from "../components/employee/EmployeeQRCodeModal";
+import {
+  getEmployeeJoiningDateStr,
+  isDateBeforeJoining,
+  resolveEmployeeDayStatus,
+  resolveEmployeeLoginStatus,
+} from "../utils/attendanceDateUtils";
 
 
 // ✅ Registering Chart Components
@@ -1237,23 +1243,7 @@ const EmployeeDashboard = () => {
   const getDisplayLoginStatus = () => {
     if (!todayLog?.punchIn) return "--";
 
-    let status = todayLog.loginStatus || "ON_TIME";
-
-    if (shiftTimings) {
-      const punchTime = new Date(todayLog.punchIn);
-      const [sHour, sMin] = shiftTimings.shiftStartTime.split(':').map(Number);
-      const shiftTime = new Date(punchTime);
-      shiftTime.setHours(sHour, sMin, 0, 0);
-
-      const grace = shiftTimings.lateGracePeriod || 15;
-      shiftTime.setMinutes(shiftTime.getMinutes() + grace);
-
-      if (punchTime > shiftTime) {
-        status = "LATE";
-      } else {
-        status = "ON_TIME";
-      }
-    }
+    const status = resolveEmployeeLoginStatus(todayLog.punchIn, shiftTimings, todayLog.loginStatus);
 
     const req = todayLog?.lateCorrectionRequest;
     const isPending = req?.hasRequest && req?.status === "PENDING";
@@ -1321,6 +1311,9 @@ const EmployeeDashboard = () => {
     const adminFullDayHours = shiftTimings?.fullDayHours || 9;
     const adminHalfDayHours = shiftTimings?.halfDayHours || 4.5;
     const weeklyOffDays = shiftTimings?.weeklyOffDays || [0];
+    const joiningDateStr = getEmployeeJoiningDateStr(
+      employeeData ? { ...user, ...employeeData } : user
+    );
 
     const today = new Date();
     const currentYear = today.getFullYear();
@@ -1339,6 +1332,9 @@ const EmployeeDashboard = () => {
       const dayOfWeek = checkDate.getDay();
 
       const record = attendance.find((a) => a.date === checkDateISO);
+      if (!(record && record.punchIn) && isDateBeforeJoining(checkDateISO, joiningDateStr)) {
+        continue;
+      }
 
       const isHoliday = holidays.some(h => {
         const start = new Date(h.startDate); start.setHours(0, 0, 0, 0);
@@ -1355,34 +1351,20 @@ const EmployeeDashboard = () => {
         return check >= start && check <= end;
       });
 
-      if (record && record.punchIn) {
-        let workedHours = 0;
+      const finalStatus = resolveEmployeeDayStatus(record, {
+        isToday,
+        fullDayHours: adminFullDayHours,
+        halfDayHours: adminHalfDayHours,
+        isLeave,
+        isHoliday,
+        isWeekOff: weeklyOffDays.includes(dayOfWeek),
+        isFuture: false,
+        isBeforeStart: false,
+      });
 
-        if (record.punchOut) {
-          const start = new Date(record.punchIn);
-          const end = new Date(record.punchOut);
-          workedHours = (end - start) / (1000 * 60 * 60);
-        } else if (isToday) {
-          const start = new Date(record.punchIn);
-          const now = new Date();
-          workedHours = (now - start) / (1000 * 60 * 60);
-        }
-
-        if (workedHours >= adminFullDayHours) {
-          fullDayCount++;
-        } else if (workedHours >= adminHalfDayHours) {
-          halfDayCount++;
-        } else {
-          if (!isToday && !isLeave) absentCount++;
-        }
-
-      } else {
-        if (isToday) continue;
-        if (weeklyOffDays.includes(dayOfWeek)) continue;
-        if (isHoliday) continue;
-        if (isLeave) continue;
-        absentCount++;
-      }
+      if (finalStatus === "Full Day") fullDayCount++;
+      else if (finalStatus === "Half Day") halfDayCount++;
+      else if (finalStatus === "Absent" && !isToday) absentCount++;
     }
 
     return {
@@ -1396,7 +1378,7 @@ const EmployeeDashboard = () => {
         },
       ],
     };
-  }, [attendance, shiftTimings, holidays, leaves]);
+  }, [attendance, shiftTimings, holidays, leaves, user, employeeData]);
 
   if (loading) return <div className="p-8 text-center text-lg font-semibold animate-pulse text-gray-500">Loading Dashboard...</div>;
   if (!user) return <div className="p-8 text-center text-red-600 font-semibold">Could not load employee data.</div>;

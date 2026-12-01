@@ -803,11 +803,15 @@ const EmployeeDailyAttendance = () => {
     // Determine existing punch times if available
     const existingPunchIn = record.punchIn ? new Date(record.punchIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : "";
     const existingPunchOut = record.punchOut ? new Date(record.punchOut).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : "";
+    const allowedRequestedStatuses = ["Full Day", "Half Day", "Absent"];
+    const defaultRequestedStatus = allowedRequestedStatuses.includes(record.workedStatus)
+      ? record.workedStatus
+      : "Full Day";
 
     setAdvancedReqData({
       date: toISODateString(record.date),
       currentStatus: record.workedStatus || "Absent",
-      requestedStatus: record.workedStatus || "Full Day",
+      requestedStatus: defaultRequestedStatus,
       currentPunchIn: existingPunchIn,
       currentPunchOut: existingPunchOut,
       requestedPunchIn: existingPunchIn || "10:00",

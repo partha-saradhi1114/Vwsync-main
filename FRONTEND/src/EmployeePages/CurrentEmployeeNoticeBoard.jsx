@@ -22,6 +22,8 @@ const NoticeList = () => {
 
   const { user } = useContext(AuthContext);
   const currentUserId = user?._id || user?.id;
+  const userRole = (user?.role || "").toLowerCase();
+  const canManageAnnouncements = userRole === "admin" || userRole === "support-admin";
 
   // --- POST/EDIT NOTICE STATES ---
   const [isPostModalOpen, setIsPostModalOpen] = useState(false);
@@ -230,6 +232,7 @@ const NoticeList = () => {
 
   const handlePostNotice = async (e) => {
     e.preventDefault();
+    if (!canManageAnnouncements) return;
     setIsSubmittingNotice(true);
     try {
       const payload = {
@@ -254,6 +257,7 @@ const NoticeList = () => {
   };
 
   const openEditNotice = (notice) => {
+    if (!canManageAnnouncements) return;
     setIsEditing(true);
     setEditNoticeId(notice._id);
     const recipients = Array.isArray(notice.recipients) ? notice.recipients : [];
@@ -269,6 +273,7 @@ const NoticeList = () => {
   };
 
   const handleDeleteNotice = async (id) => {
+    if (!canManageAnnouncements) return;
     if (!window.confirm("Are you sure you want to delete this notice?")) return;
     try {
       await api.delete(`/api/notices/${id}`);
@@ -396,14 +401,16 @@ const NoticeList = () => {
             </p>
           </div>
 
-          <div className="flex gap-3">
-            <button 
-                onClick={() => { setIsEditing(false); setPostData(initialPostState); setIsPostModalOpen(true); }}
-                className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl font-bold shadow-lg transition-all transform hover:scale-105 active:scale-95"
-            >
-                <FaPlus /> Post Announcement
-            </button>
-          </div>
+          {canManageAnnouncements && (
+            <div className="flex gap-3">
+              <button 
+                  onClick={() => { setIsEditing(false); setPostData(initialPostState); setIsPostModalOpen(true); }}
+                  className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl font-bold shadow-lg transition-all transform hover:scale-105 active:scale-95"
+              >
+                  <FaPlus /> Post Announcement
+              </button>
+            </div>
+          )}
         </div>
 
         {/* --- EXISTING NOTICES LIST RENDERING --- */}
@@ -464,7 +471,7 @@ const NoticeList = () => {
                         <div>
                             <div className="flex items-center gap-2 mb-1">
                                 <h3 className="text-xl font-bold text-slate-800">{notice.title}</h3>
-                                {isOwner && (
+                                {canManageAnnouncements && isOwner && (
                                     <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity ml-2">
                                         <button onClick={() => openEditNotice(notice)} className="p-1.5 text-blue-500 hover:bg-blue-50 rounded-md transition-colors" title="Edit"><FaPen size={14} /></button>
                                         <button onClick={() => handleDeleteNotice(notice._id)} className="p-1.5 text-red-500 hover:bg-red-50 rounded-md transition-colors" title="Delete"><FaTrash size={14} /></button>
@@ -534,7 +541,7 @@ const NoticeList = () => {
       </div>
 
       {/* --- POST/EDIT NOTICE MODAL --- */}
-      {isPostModalOpen && (
+      {canManageAnnouncements && isPostModalOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-300">
           <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 flex flex-col max-h-[90vh]">
             <div className="bg-gradient-to-r from-blue-700 to-blue-500 p-6 text-white flex justify-between items-center shrink-0">

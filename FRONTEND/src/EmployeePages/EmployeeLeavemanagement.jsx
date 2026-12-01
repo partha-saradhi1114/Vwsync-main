@@ -150,6 +150,7 @@ const EmployeeLeavemanagement = () => {
   const submitLockRef = useRef(false);
 
   const [user, setUser] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [employeeProfile, setEmployeeProfile] = useState(null);
   const employeeJoiningDate = useMemo(
     () => getEmployeeJoiningDateStr(employeeProfile || user),

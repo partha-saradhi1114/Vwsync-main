@@ -116,3 +116,130 @@ export const isCountedAsPresent = (punchIn, workedStatus, apiStatus) => {
   if (typeof workedStatus === "string" && workedStatus.includes("Absent")) return false;
   return true;
 };
+
+/**
+ * Returns the effective attendance tracking start date ("YYYY-MM-DD") for an employee
+ * on employee-facing pages: the later of joiningDate and account createdAt so days before
+ * either joining or account onboarding are not marked absent.
+ */
+export const getEffectiveEmployeeStartDateStr = (employee) => {
+  if (!employee || typeof employee !== "object") return null;
+  const joiningDateStr = getEmployeeJoiningDateStr(employee);
+  const createdAtStr = normalizeJoiningDateStr(employee.createdAt);
+
+  if (joiningDateStr && createdAtStr) {
+    return joiningDateStr > createdAtStr ? joiningDateStr : createdAtStr;
+  }
+  return joiningDateStr || createdAtStr || null;
+};
+
+const mapExplicitWorkedStatus = (rawWorkedStatus) => {
+  if (typeof rawWorkedStatus !== "string") return null;
+  const normalized = rawWorkedStatus.trim().toUpperCase().replace(/\s+/g, "_");
+  if (normalized === "FULL_DAY") return "Full Day";
+  if (normalized === "HALF_DAY") return "Half Day";
+  if (normalized === "ABSENT" || normalized === "QUARTER_DAY") return "Absent";
+  return null;
+};
+
+/**
+ * Single source of truth for employee-side daily attendance status used across
+ * summary cards, mini calendar, table rows, and charts.
+ */
+export const resolveEmployeeDayStatus = (
+  record,
+  {
+    isToday = false,
+    fullDayHours = 9,
+    halfDayHours = 4.5,
+    isLeave = false,
+    isHoliday = false,
+    isWeekOff = false,
+    isFuture = false,
+    isBeforeStart = false,
+  } = {}
+) => {
+  if (record && record.punchIn) {
+    if (!record.punchOut && isToday) {
+      return "Working";
+    }
+
+    const isManuallyCorrected = Boolean(
+      record.isAdminCorrected ||
+      record.statusCorrectionRequest?.status === "APPROVED" ||
+      record.statusCorrectionRequest?.status === "Approved"
+    );
+
+    if (
+      record.fullDayRequest?.status === "APPROVED" ||
+      record.fullDayRequest?.status === "Approved"
+    ) {
+      return "Full Day";
+    }
+
+    if (isManuallyCorrected) {
+      const explicitStatus = mapExplicitWorkedStatus(record.workedStatus);
+      if (explicitStatus) return explicitStatus;
+    }
+
+    const start = new Date(record.punchIn);
+    const end = record.punchOut ? new Date(record.punchOut) : new Date();
+    const workedHours = (end - start) / (1000 * 60 * 60);
+
+    if (workedHours >= fullDayHours) return "Full Day";
+    if (workedHours >= halfDayHours) return "Half Day";
+
+    if (isLeave || record.status === "LEAVE") return "Leave";
+    if (isHoliday || record.status === "HOLIDAY") return "Holiday";
+    if (isWeekOff) return "Week Off";
+    return "Absent";
+  }
+
+  if (isBeforeStart) return "Not Joined";
+  if (isLeave || record?.status === "LEAVE") return "Leave";
+  if (isHoliday || record?.status === "HOLIDAY") return "Holiday";
+  if (isWeekOff) return "Week Off";
+  if (isFuture) return "Upcoming";
+  return "Absent";
+};
+
+/**
+ * Determines employee login status ("ON_TIME", "LATE", or "--") from the active
+ * shift start time and grace period (respecting 0-minute grace and shift timezone),
+ * falling back to stored apiStatus only when shift timings are unavailable.
+ */
+export const resolveEmployeeLoginStatus = (punchInTime, shiftData, apiStatus) => {
+  if (!punchInTime) return "--";
+
+  if (shiftData && typeof shiftData.shiftStartTime === "string" && shiftData.shiftStartTime.includes(":")) {
+    try {
+      const punchDate = new Date(punchInTime);
+      if (!Number.isNaN(punchDate.getTime())) {
+        const timeZone = shiftData.timezone || "Asia/Kolkata";
+        const timeStr = punchDate.toLocaleTimeString("en-US", {
+          timeZone,
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        });
+        let [pHour, pMin] = timeStr.split(":").map(Number);
+        if (pHour === 24) pHour = 0;
+        const punchMinutes = pHour * 60 + pMin;
+
+        const [sHour, sMin] = shiftData.shiftStartTime.split(":").map(Number);
+        if (!Number.isNaN(sHour) && !Number.isNaN(sMin)) {
+          const grace =
+            shiftData.lateGracePeriod !== undefined && shiftData.lateGracePeriod !== null
+              ? Number(shiftData.lateGracePeriod)
+              : 15;
+          const shiftMinutes = sHour * 60 + sMin + (Number.isNaN(grace) ? 15 : grace);
+          return punchMinutes > shiftMinutes ? "LATE" : "ON_TIME";
+        }
+      }
+    } catch (e) {
+      console.error("Date calc error", e);
+    }
+  }
+
+  return apiStatus === "LATE" ? "LATE" : "ON_TIME";
+};

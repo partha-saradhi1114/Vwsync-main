@@ -12,6 +12,7 @@ import {
   getShiftByEmployeeId,
   getHolidays,
   getLeaveRequestsForEmployee,
+  getEmployeeById,
   requestStatusCorrection,
   requestFullDay,
   requestCorrectionAdvanced,
@@ -19,6 +20,12 @@ import {
   getMyCorrections
 } from "../api";
 import Pagination from "../components/Pagination";
+import {
+  getEmployeeJoiningDateStr,
+  isDateBeforeJoining,
+  resolveEmployeeDayStatus,
+  resolveEmployeeLoginStatus,
+} from "../utils/attendanceDateUtils";
 
 // --- Import Chart.js and React wrapper ---
 import { Bar, Doughnut } from 'react-chartjs-2';
@@ -97,39 +104,18 @@ const toISODateString = (date) => {
   return `${year}-${month}-${day}`;
 };
 
-const getAccountStartDate = (user) => {
-  const currentExperience = Array.isArray(user?.experienceDetails)
-    ? user.experienceDetails.find((exp) => exp.lastWorkingDate === "Present") || user.experienceDetails[0]
-    : null;
-  const rawDate = user?.createdAt || user?.joiningDate || currentExperience?.joiningDate;
-  if (!rawDate) return null;
-  const date = new Date(rawDate);
-  if (Number.isNaN(date.getTime())) return null;
-  date.setHours(0, 0, 0, 0);
-  return date;
+const isDateInLocalRange = (dayDate, rawStart, rawEnd) => {
+  if (!rawStart) return false;
+  const start = new Date(rawStart);
+  const end = new Date(rawEnd || rawStart);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return false;
+  const startLocal = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const endLocal = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+  const currLocal = new Date(dayDate.getFullYear(), dayDate.getMonth(), dayDate.getDate());
+  return currLocal >= startLocal && currLocal <= endLocal;
 };
 
-const calculateLoginStatus = (punchInTime, shiftData, apiStatus) => {
-  if (!punchInTime) return "--";
-  if (apiStatus === "LATE") return "LATE";
-
-  if (shiftData && shiftData.shiftStartTime) {
-    try {
-      const punchDate = new Date(punchInTime);
-      const [sHour, sMin] = shiftData.shiftStartTime.split(':').map(Number);
-      const shiftDate = new Date(punchDate);
-      shiftDate.setHours(sHour, sMin, 0, 0);
-
-      const grace = shiftData.lateGracePeriod || 15;
-      shiftDate.setMinutes(shiftDate.getMinutes() + grace);
-
-      if (punchDate > shiftDate) return "LATE";
-    } catch (e) {
-      console.error("Date calc error", e);
-    }
-  }
-  return "ON_TIME";
-};
+// Login status resolution uses shared resolveEmployeeLoginStatus helper from attendanceDateUtils.js
 
 // Helper to format milliseconds to 0h 0m 0s
 const formatDuration = (ms) => {
@@ -227,18 +213,23 @@ const EmployeeDailyAttendance = () => {
   // --- NEW: Scroll Indicator State ---
   const tableContainerRef = useRef(null);
   const [showScrollArrow, setShowScrollArrow] = useState(false);
-  const accountStartDate = useMemo(() => getAccountStartDate(user), [user]);
+  const [employeeProfile, setEmployeeProfile] = useState(null);
+  const joiningDateStr = useMemo(
+    () => getEmployeeJoiningDateStr(employeeProfile ? { ...user, ...employeeProfile } : user),
+    [employeeProfile, user]
+  );
 
   // --- Fetch Data ---
   const loadData = useCallback(async (empId) => {
     setLoading(true);
     try {
-      const [attendanceRes, shiftRes, holidaysRes, leavesRes, correctionsRes] = await Promise.all([
+      const [attendanceRes, shiftRes, holidaysRes, leavesRes, correctionsRes, empProfileRes] = await Promise.all([
         getAttendanceForEmployee(empId),
         getShiftByEmployeeId(empId).catch(() => null),
         getHolidays().catch(() => []),
         getLeaveRequestsForEmployee(empId).catch(() => []),
-        getMyCorrections().catch(() => ({ data: [] }))
+        getMyCorrections().catch(() => ({ data: [] })),
+        getEmployeeById(empId).catch(() => null)
       ]);
 
       const attendanceData = Array.isArray(attendanceRes) ? attendanceRes : (attendanceRes.data || []);
@@ -252,6 +243,7 @@ const EmployeeDailyAttendance = () => {
       setLeaves(lData);
 
       setMyCorrections(correctionsRes.data || []);
+      if (empProfileRes) setEmployeeProfile(empProfileRes);
 
     } catch (err) {
       console.error("Error loading data:", err);
@@ -325,70 +317,40 @@ const EmployeeDailyAttendance = () => {
     return daysInMonth.map(dayDate => {
       const currentDateISO = toISODateString(dayDate);
       const isFuture = dayDate > today;
-      const isBeforeAccountCreation = accountStartDate && dayDate < accountStartDate;
       const dayOfWeek = dayDate.getDay();
 
       const record = attendance.find(a => toISODateString(a.date) === currentDateISO);
+      const isBeforeAccountCreation = !(record && record.punchIn) && isDateBeforeJoining(currentDateISO, joiningDateStr);
 
       // Check Holiday
-      const activeHoliday = holidays.find(h => {
-        const start = new Date(h.startDate);
-        const end = new Date(h.endDate || h.startDate);
-        const hStartLocal = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-        const hEndLocal = new Date(end.getFullYear(), end.getMonth(), end.getDate());
-        const currLocal = new Date(dayDate.getFullYear(), dayDate.getMonth(), dayDate.getDate());
-        return currLocal >= hStartLocal && currLocal <= hEndLocal;
-      });
+      const activeHoliday = holidays.find(h => isDateInLocalRange(dayDate, h.startDate, h.endDate));
 
       // Check Leave
-      const activeLeave = leaves.find(l => {
-        if (l.status !== 'Approved') return false;
-        const start = new Date(l.from);
-        const end = new Date(l.to);
-        const lStartLocal = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-        const lEndLocal = new Date(end.getFullYear(), end.getMonth(), end.getDate());
-        const currLocal = new Date(dayDate.getFullYear(), dayDate.getMonth(), dayDate.getDate());
-        return currLocal >= lStartLocal && currLocal <= lEndLocal;
-      });
+      const activeLeave = leaves.find(l => l.status === 'Approved' && isDateInLocalRange(dayDate, l.from, l.to));
 
       const isWeekOff = weeklyOffDays.includes(dayOfWeek);
 
-      let finalStatus = "Absent";
-      let loginStatus = "--";
-      let displayTime = "00:00";
-      let statusDetails = null;
+      const finalStatus = resolveEmployeeDayStatus(record, {
+        isToday: currentDateISO === todayISO,
+        fullDayHours: adminFullDayHours,
+        halfDayHours: adminHalfDayHours,
+        isLeave: Boolean(activeLeave),
+        isHoliday: Boolean(activeHoliday),
+        isWeekOff,
+        isFuture,
+        isBeforeStart: isBeforeAccountCreation,
+      });
 
-      if (record && record.punchIn) {
-        const end = record.punchOut ? new Date(record.punchOut) : new Date();
-        const start = new Date(record.punchIn);
-        const workedHours = (end - start) / (1000 * 60 * 60);
-
-        if (workedHours >= adminFullDayHours) finalStatus = "Full Day";
-        else if (workedHours >= adminHalfDayHours) finalStatus = "Half Day";
-        else finalStatus = "Absent";
-
-        // Override if record already has a specific status from DB (e.g. manually set by admin)
-        if (record.workedStatus === "FULL_DAY") finalStatus = "Full Day";
-        else if (record.workedStatus === "HALF_DAY") finalStatus = "Half Day";
-
-        if (!record.punchOut && currentDateISO === todayISO) finalStatus = "Working";
-        displayTime = record.displayTime || "00:00";
-        loginStatus = calculateLoginStatus(record.punchIn, shiftDetails, record.loginStatus);
-      } else {
-        if (activeLeave) {
-          finalStatus = "Leave";
-          statusDetails = activeLeave.reason;
-        } else if (activeHoliday) {
-          finalStatus = "Holiday";
-          statusDetails = activeHoliday.name;
-        } else if (isWeekOff) {
-          finalStatus = "Week Off";
-        } else if (isFuture) {
-          finalStatus = "Upcoming";
-        } else {
-          finalStatus = "Absent";
-        }
-      }
+      const loginStatus = record && record.punchIn
+        ? resolveEmployeeLoginStatus(record.punchIn, shiftDetails, record.loginStatus)
+        : "--";
+      const displayTime = record && record.punchIn ? (record.displayTime || "00:00") : "00:00";
+      const statusDetails =
+        finalStatus === "Leave"
+          ? (activeLeave?.reason || null)
+          : finalStatus === "Holiday"
+            ? (activeHoliday?.name || null)
+            : null;
 
       return {
         date: dayDate.toISOString(),
@@ -406,7 +368,7 @@ const EmployeeDailyAttendance = () => {
         fullDayRequest: record?.fullDayRequest || { hasRequest: false }
       };
     });
-  }, [selectedDate, attendance, shiftDetails, holidays, leaves, accountStartDate]);
+  }, [selectedDate, attendance, shiftDetails, holidays, leaves, joiningDateStr]);
 
   // --- Filter Logic ---
   const filteredData = useMemo(() => {
@@ -468,6 +430,7 @@ const EmployeeDailyAttendance = () => {
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    const todayISO = toISODateString(today);
     const adminFullDayHours = shiftDetails?.fullDayHours || 9;
     const adminHalfDayHours = shiftDetails?.halfDayHours || 4.5;
     const weeklyOffDays = shiftDetails?.weeklyOffDays || [0];
@@ -476,43 +439,46 @@ const EmployeeDailyAttendance = () => {
       const days = getDaysInMonth(year, m);
       days.forEach(dayDate => {
         if (dayDate > today) return;
-        if (accountStartDate && dayDate < accountStartDate) return;
         const currentDateISO = toISODateString(dayDate);
         const dayOfWeek = dayDate.getDay();
         const record = attendance.find(a => toISODateString(a.date) === currentDateISO);
+        const isBeforeStart = !(record && record.punchIn) && isDateBeforeJoining(currentDateISO, joiningDateStr);
+        if (isBeforeStart) return;
 
-        const isHoliday = holidays.some(h => {
-          const s = new Date(h.startDate); s.setHours(0, 0, 0, 0);
-          const e = new Date(h.endDate || h.startDate); e.setHours(23, 59, 59, 999);
-          return dayDate >= s && dayDate <= e;
-        });
-        const isLeave = leaves.some(l => {
-          if (l.status !== 'Approved') return false;
-          const s = new Date(l.from); s.setHours(0, 0, 0, 0);
-          const e = new Date(l.to); e.setHours(23, 59, 59, 999);
-          return dayDate >= s && dayDate <= e;
-        });
+        const isHoliday = holidays.some(h => isDateInLocalRange(dayDate, h.startDate, h.endDate));
+        const isLeave = leaves.some(l => l.status === 'Approved' && isDateInLocalRange(dayDate, l.from, l.to));
         const isWeekOff = weeklyOffDays.includes(dayOfWeek);
 
-        if (record && record.punchIn) {
-          statsPerMonth[m].present++;
-          const end = record.punchOut ? new Date(record.punchOut) : new Date();
-          const start = new Date(record.punchIn);
-          const workedHours = (end - start) / (1000 * 60 * 60);
+        const finalStatus = resolveEmployeeDayStatus(record, {
+          isToday: currentDateISO === todayISO,
+          fullDayHours: adminFullDayHours,
+          halfDayHours: adminHalfDayHours,
+          isLeave,
+          isHoliday,
+          isWeekOff,
+          isFuture: false,
+          isBeforeStart: false,
+        });
 
-          if (workedHours >= adminFullDayHours) statsPerMonth[m].fullDay++;
-          else if (workedHours >= adminHalfDayHours) statsPerMonth[m].halfDay++;
-        } else if (isLeave || (record && record.status === "LEAVE")) {
+        if (finalStatus === "Full Day") {
+          statsPerMonth[m].present++;
+          statsPerMonth[m].fullDay++;
+        } else if (finalStatus === "Half Day") {
+          statsPerMonth[m].present++;
+          statsPerMonth[m].halfDay++;
+        } else if (finalStatus === "Working") {
+          statsPerMonth[m].present++;
+        } else if (finalStatus === "Leave") {
           statsPerMonth[m].leave++;
-        } else {
-          if (isHoliday) statsPerMonth[m].holidays++;
-          else if (isWeekOff) { /* WeekOff */ }
-          else statsPerMonth[m].absent++;
+        } else if (finalStatus === "Holiday") {
+          statsPerMonth[m].holidays++;
+        } else if (finalStatus === "Absent") {
+          statsPerMonth[m].absent++;
         }
       });
     }
     return statsPerMonth;
-  }, [selectedDate, attendance, shiftDetails, holidays, leaves, accountStartDate]);
+  }, [selectedDate, attendance, shiftDetails, holidays, leaves, joiningDateStr]);
 
   // --- Summary Stats for the Cards & Donut ---
   const summaryStats = useMemo(() => {
@@ -530,8 +496,8 @@ const EmployeeDailyAttendance = () => {
       absentDays: absentTotal,
       holidayCount: stats.holidays,
       weekOffs: weekOffs,
-      lateCount: processedCalendarData.filter(a => a.loginStatus === 'LATE' && a.workedStatus !== "Upcoming").length,
-      onTimeCount: processedCalendarData.filter(a => a.loginStatus === 'ON_TIME' && a.workedStatus !== "Upcoming").length
+      lateCount: currentMonthData.filter(a => a.loginStatus === 'LATE').length,
+      onTimeCount: currentMonthData.filter(a => a.loginStatus === 'ON_TIME').length
     };
   }, [yearlyStats, selectedDate, processedCalendarData]);
 
@@ -1012,8 +978,9 @@ const EmployeeDailyAttendance = () => {
                   let bg = "hover:bg-gray-100 text-gray-600";
 
                   if (toISODateString(new Date()) === dISO) bg = "bg-blue-600 text-white shadow-md font-bold";
+                  else if (data?.isBeforeAccountCreation) bg = "hover:bg-gray-100 text-gray-600";
                   else if (data?.workedStatus === 'Full Day') bg = "bg-green-100 text-green-700 font-semibold";
-                  else if (data?.workedStatus === 'Absent') bg = "bg-red-50 text-red-500";
+                  else if (data?.workedStatus === 'Absent' || data?.workedStatus === 'Leave') bg = "bg-red-50 text-red-500";
                   else if (data?.workedStatus === 'Half Day') bg = "bg-yellow-50 text-yellow-600";
 
                   slots.push(

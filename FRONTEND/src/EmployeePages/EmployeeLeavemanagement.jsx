@@ -18,6 +18,10 @@ import api, {
   getAttendanceForEmployee,
   getShiftByEmployeeId // ✅ ADDED: To get week off days
 } from "../api";
+import {
+  getEmployeeJoiningDateStr,
+  isDateBeforeJoining,
+} from "../utils/attendanceDateUtils";
 
 const REASON_LIMIT = 100; // Max characters for reason input
 
@@ -142,6 +146,11 @@ const parseISODate = (dateStr) => {
 
 const EmployeeLeavemanagement = () => {
   const [user, setUser] = useState(null);
+  const [employeeProfile, setEmployeeProfile] = useState(null);
+  const employeeJoiningDate = useMemo(
+    () => getEmployeeJoiningDateStr(employeeProfile || user),
+    [employeeProfile, user]
+  );
   
   // ✅ ADDED: State for attendance data and unplanned absences
   const [attendanceData, setAttendanceData] = useState([]);
@@ -260,8 +269,8 @@ const EmployeeLeavemanagement = () => {
     unplannedAbsenceDays: 0,
   });
 
-  // ✅ OPTIMIZED: Function to calculate unplanned absences WITH WEEK OFF & HOLIDAY EXCLUSION
-  const calculateUnplannedAbsences = useCallback((attendanceData, holidaysList, leavesList, monthStr, shiftData) => {
+  // ✅ OPTIMIZED: Function to calculate unplanned absences WITH WEEK OFF, HOLIDAY & JOINING DATE EXCLUSION
+  const calculateUnplannedAbsences = useCallback((attendanceData, holidaysList, leavesList, monthStr, shiftData, joiningDateStr = null) => {
     if (!attendanceData.length || !monthStr) {
       setUnplannedAbsences([]);
       return [];
@@ -290,6 +299,11 @@ const EmployeeLeavemanagement = () => {
     datesInMonth.forEach(date => {
       const dateStr = toISODateString(date);
       const dayOfWeek = date.getDay();
+
+      // ✅ SKIP dates strictly before employee's joining date
+      if (isDateBeforeJoining(dateStr, joiningDateStr)) {
+        return;
+      }
       
       // ✅ SKIP if it's a week off (from shift data)
       if (weekOffDays.includes(dayOfWeek)) {
@@ -487,19 +501,25 @@ const EmployeeLeavemanagement = () => {
   }, []);
 
   // Fetch ALL leaves & Employees for overlap detection and team view
-  const fetchAllEmployeesLeaves = useCallback(async () => {
+  const fetchAllEmployeesLeaves = useCallback(async (currentEmpId) => {
     try {
       const [allLeaves, allEmployees] = await Promise.all([
         getLeaveRequests(),
         getEmployees()
       ]);
 
-      // Create a map of ID -> Name
+      // Create a map of ID -> Name and capture current employee's full profile for joining date
       const employeeMap = new Map();
       if (Array.isArray(allEmployees)) {
         allEmployees.forEach(emp => {
           employeeMap.set(emp.employeeId, emp.name);
         });
+        if (currentEmpId) {
+          const matchedEmp = allEmployees.find(emp => emp.employeeId === currentEmpId);
+          if (matchedEmp) {
+            setEmployeeProfile(matchedEmp);
+          }
+        }
       }
 
       // Filter only approved leaves and attach names
@@ -612,7 +632,7 @@ const EmployeeLeavemanagement = () => {
         fetchLeaves(user.employeeId),
         fetchHolidays(),
         fetchAttendance(user.employeeId),
-        fetchAllEmployeesLeaves(),
+        fetchAllEmployeesLeaves(user.employeeId),
         fetchShiftDetails(user.employeeId),
         fetchLeavePolicies() // <--- NEW FETCH
       ]);
@@ -650,23 +670,17 @@ const EmployeeLeavemanagement = () => {
     }
   }, [user, fetchAllData]);
 
-  // ✅ UPDATED: Calculate absences when all data is loaded (including shift)
+  // ✅ UPDATED: Calculate absences when all data is loaded (including shift & joining date)
   useEffect(() => {
     if (dataLoadedRef.current.leaves && 
         dataLoadedRef.current.holidays && 
         dataLoadedRef.current.attendance &&
         dataLoadedRef.current.shift &&
+        dataLoadedRef.current.allLeaves &&
         attendanceData.length > 0) {
-      calculateUnplannedAbsences(attendanceData, holidays, leaveList, selectedMonth, shiftDetails);
+      calculateUnplannedAbsences(attendanceData, holidays, leaveList, selectedMonth, shiftDetails, employeeJoiningDate);
     }
-  }, [attendanceData, holidays, leaveList, selectedMonth, shiftDetails, calculateUnplannedAbsences]);
-
-  // Recalculate when month changes
-  useEffect(() => {
-    if (attendanceData.length > 0 && holidays.length > 0 && leaveList.length > 0 && shiftDetails) {
-      calculateUnplannedAbsences(attendanceData, holidays, leaveList, selectedMonth, shiftDetails);
-    }
-  }, [selectedMonth, attendanceData, holidays, leaveList, shiftDetails, calculateUnplannedAbsences]);
+  }, [attendanceData, holidays, leaveList, selectedMonth, shiftDetails, employeeJoiningDate, calculateUnplannedAbsences]);
 
   // --- UPDATED SANDWICH LOGIC (DASHBOARD DISPLAY) ---
   const calculateSandwichLeaves = useCallback(() => {

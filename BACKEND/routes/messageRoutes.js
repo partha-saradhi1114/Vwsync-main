@@ -413,10 +413,24 @@ router.get("/contacts", protect, async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/chat/send — Send a new message
 // ─────────────────────────────────────────────────────────────────────────────
+const sanitizeReplyTo = (replyTo) => {
+  if (!replyTo || typeof replyTo !== "object") return null;
+  const rawId = replyTo.messageId;
+  if (!rawId || !mongoose.Types.ObjectId.isValid(rawId)) return null;
+  return {
+    messageId: new mongoose.Types.ObjectId(rawId),
+    senderName: typeof replyTo.senderName === "string" ? replyTo.senderName.trim().slice(0, 120) : "",
+    message: typeof replyTo.message === "string" ? replyTo.message.trim().slice(0, 400) : "",
+    attachmentLabel: typeof replyTo.attachmentLabel === "string" ? replyTo.attachmentLabel.trim().slice(0, 120) : "",
+  };
+};
+
 router.post("/send", protect, async (req, res) => {
   try {
-    const { receiverId, message, attachments } = req.body;
+    const { receiverId, message, attachments, replyTo, isForwarded } = req.body;
     const senderId = req.user.actualId || req.user._id;
+    const sanitizedReplyTo = sanitizeReplyTo(replyTo);
+    const forwardedFlag = Boolean(isForwarded);
 
     if (!receiverId || (!message?.trim() && (!attachments || attachments.length === 0)))
       return res.status(400).json({ error: "Receiver and message or attachment are required" });
@@ -460,7 +474,7 @@ router.post("/send", protect, async (req, res) => {
     const trimmedMessage = message ? message.trim() : "";
 
     // Guard against rapid duplicate sends (e.g. key repeat or double click within 1.5s)
-    if (!attachments || attachments.length === 0) {
+    if ((!attachments || attachments.length === 0) && !forwardedFlag && !sanitizedReplyTo) {
       const recentDuplicate = await Message.findOne({
         sender: senderId,
         receiver: receiverId,
@@ -487,6 +501,8 @@ router.post("/send", protect, async (req, res) => {
       receiverModel,
       message:   trimmedMessage,
       attachments: Array.isArray(attachments) ? attachments : [],
+      replyTo:   sanitizedReplyTo,
+      isForwarded: forwardedFlag,
       isRead:    false,
     });
 
@@ -597,6 +613,7 @@ router.get("/history/:userId", protect, async (req, res) => {
           message: "Deleted for you",
           attachments: [],
           reactions: [],
+          isPinned: false,
         };
       }
 
@@ -610,13 +627,19 @@ router.get("/history/:userId", protect, async (req, res) => {
           message: isMe ? "Deleted for everyone" : `${mObj.deletedBy?.userName || "This person"} deleted this message`,
           attachments: [],
           reactions: [],
+          isPinned: false,
         };
+      }
+
+      if (mObj.isPinned && mObj.pinExpiresAt && new Date(mObj.pinExpiresAt) <= new Date()) {
+        return { ...mObj, isPinned: false };
       }
 
       return mObj;
     });
 
     // Mark received messages as read (serverless safe with await)
+    const readNow = new Date();
     try {
       await Message.updateMany(
         {
@@ -625,7 +648,7 @@ router.get("/history/:userId", protect, async (req, res) => {
           isRead: false,
           "clearedFor.userId": { $nin: allMyIds },
         },
-        { isRead: true }
+        { isRead: true, readAt: readNow }
       );
     } catch (readErr) {
       console.error("Direct history mark read error:", readErr);
@@ -637,6 +660,7 @@ router.get("/history/:userId", protect, async (req, res) => {
       io.to(`user_${userId}`).emit("messages_read", {
         readBy:   meStr,
         senderId: userId,
+        readAt:   readNow,
       });
     }
 
@@ -824,9 +848,10 @@ router.put("/read/:senderId", protect, async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(senderId))
       return res.status(400).json({ error: "Invalid senderId" });
 
+    const readNow = new Date();
     await Message.updateMany(
       { sender: senderId, receiver: { $in: allMyIds }, isRead: false },
-      { isRead: true }
+      { isRead: true, readAt: readNow }
     );
 
     const io = getIO(req);
@@ -834,6 +859,7 @@ router.put("/read/:senderId", protect, async (req, res) => {
       io.to(`user_${senderId}`).emit("messages_read", {
         readBy:   meStr,
         senderId,
+        readAt:   readNow,
       });
     }
 
@@ -970,6 +996,9 @@ const deleteMessageHandler = async (req, res) => {
       msg.message = "This message was deleted";
       msg.attachments = [];
       msg.reactions = [];
+      msg.isPinned = false;
+      msg.pinnedAt = null;
+      msg.pinnedBy = { userId: null, name: "" };
       await msg.save();
 
       const io = getIO(req);
@@ -1440,6 +1469,7 @@ router.get("/groups/:groupId/history", protect, async (req, res) => {
           message: "Deleted for you",
           attachments: [],
           reactions: [],
+          isPinned: false,
         };
       }
 
@@ -1453,7 +1483,12 @@ router.get("/groups/:groupId/history", protect, async (req, res) => {
           message: isMe ? "Deleted for everyone" : `${mObj.deletedBy?.userName || "This person"} deleted this message`,
           attachments: [],
           reactions: [],
+          isPinned: false,
         };
+      }
+
+      if (mObj.isPinned && mObj.pinExpiresAt && new Date(mObj.pinExpiresAt) <= new Date()) {
+        return { ...mObj, isPinned: false };
       }
 
       return mObj;
@@ -1475,7 +1510,7 @@ router.get("/groups/:groupId/history", protect, async (req, res) => {
 
     // Await database update so serverless execution (Vercel/Render) never freezes before write completes
     try {
-      await Message.updateMany(
+      const groupReadResult = await Message.updateMany(
         {
           groupId: groupObjId,
           sender: { $nin: allMyIds },
@@ -1490,6 +1525,16 @@ router.get("/groups/:groupId/history", protect, async (req, res) => {
           },
         }
       );
+      if (groupReadResult?.modifiedCount > 0) {
+        const io = getIO(req);
+        if (io) {
+          io.to(`group_${groupId.toString()}`).emit("group_messages_read", {
+            groupId,
+            userId: myIdStr,
+            readEntries: readReceiptEntries.map((r) => ({ userId: r.userId.toString(), readAt: r.readAt })),
+          });
+        }
+      }
     } catch (groupReadErr) {
       console.error("Group history mark read error:", groupReadErr);
     }
@@ -1546,7 +1591,7 @@ router.put("/groups/:groupId/read", protect, async (req, res) => {
       readReceiptEntries.push({ userId: rawMyId, readAt: new Date() });
     }
 
-    await Message.updateMany(
+    const groupReadResult = await Message.updateMany(
       {
         groupId: groupObjId,
         sender: { $nin: allMyIds },
@@ -1561,6 +1606,17 @@ router.put("/groups/:groupId/read", protect, async (req, res) => {
       }
     );
 
+    if (groupReadResult?.modifiedCount > 0) {
+      const io = getIO(req);
+      if (io) {
+        io.to(`group_${groupId.toString()}`).emit("group_messages_read", {
+          groupId,
+          userId: myIdStr,
+          readEntries: readReceiptEntries.map((r) => ({ userId: r.userId.toString(), readAt: r.readAt })),
+        });
+      }
+    }
+
     return res.json({ success: true });
   } catch (err) {
     console.error("Mark group read error:", err);
@@ -1574,8 +1630,10 @@ router.put("/groups/:groupId/read", protect, async (req, res) => {
 router.post("/groups/:groupId/send", protect, async (req, res) => {
   try {
     const { groupId } = req.params;
-    const { message, attachments } = req.body;
+    const { message, attachments, replyTo, isForwarded } = req.body;
     const myId = req.user.actualId || req.user._id;
+    const sanitizedReplyTo = sanitizeReplyTo(replyTo);
+    const forwardedFlag = Boolean(isForwarded);
 
     if (!mongoose.Types.ObjectId.isValid(groupId)) {
       return res.status(400).json({ error: "Invalid groupId" });
@@ -1605,7 +1663,7 @@ router.post("/groups/:groupId/send", protect, async (req, res) => {
     const trimmedMessage = message ? message.trim() : "";
 
     // Guard against rapid duplicate group sends (within 1.5s)
-    if (!attachments || attachments.length === 0) {
+    if ((!attachments || attachments.length === 0) && !forwardedFlag && !sanitizedReplyTo) {
       const recentDuplicate = await Message.findOne({
         groupId,
         sender: myId,
@@ -1630,6 +1688,8 @@ router.post("/groups/:groupId/send", protect, async (req, res) => {
       senderModel,
       message:   trimmedMessage,
       attachments: Array.isArray(attachments) ? attachments : [],
+      replyTo:   sanitizedReplyTo,
+      isForwarded: forwardedFlag,
       readBy:    [{ userId: myId, readAt: new Date() }],
     });
 
@@ -2189,6 +2249,211 @@ router.post("/messages/:messageId/react", protect, async (req, res) => {
     return res.json({ success: true, reactions: msg.reactions });
   } catch (err) {
     console.error("React message error:", err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/chat/messages/:messageId/pin — Toggle pin status on a message
+// ─────────────────────────────────────────────────────────────────────────────
+router.post("/messages/:messageId/pin", protect, async (req, res) => {
+  try {
+    const { messageId } = req.params;
+    const myId = req.user.actualId || req.user._id;
+    const allMyIds = [req.user.actualId, req.user._id].filter(Boolean).map((id) => id.toString());
+
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid messageId" });
+    }
+
+    const msg = await Message.findById(messageId);
+    if (!msg) {
+      return res.status(404).json({ error: "Message not found" });
+    }
+    if (msg.isDeleted || msg.deletedForEveryone) {
+      return res.status(400).json({ error: "Cannot pin a deleted message" });
+    }
+
+    if (msg.groupId) {
+      const group = await ChatGroup.findOne({ _id: msg.groupId, isDeleted: false }).lean();
+      if (!group) {
+        return res.status(404).json({ error: "Group not found" });
+      }
+      const isMember = Array.isArray(group.members) && group.members.some(
+        (m) => m.userId && allMyIds.includes(m.userId.toString())
+      );
+      if (!isMember && req.user.role !== "admin") {
+        return res.status(403).json({ error: "Not authorized to pin messages in this group" });
+      }
+    } else {
+      const isParticipant =
+        (msg.sender && allMyIds.includes(msg.sender.toString())) ||
+        (msg.receiver && allMyIds.includes(msg.receiver.toString()));
+      if (!isParticipant) {
+        return res.status(403).json({ error: "Not authorized to pin this message" });
+      }
+    }
+
+    const nextPinned = typeof req.body?.pin === "boolean" ? req.body.pin : !msg.isPinned;
+    const duration = ["24h", "7d", "always"].includes(req.body?.duration) ? req.body.duration : "7d";
+    const now = new Date();
+    const durationMs =
+      duration === "24h" ? 24 * 60 * 60 * 1000 :
+      duration === "7d" ? 7 * 24 * 60 * 60 * 1000 :
+      null;
+
+    msg.isPinned = nextPinned;
+    msg.pinnedAt = nextPinned ? now : null;
+    msg.pinDuration = nextPinned ? duration : null;
+    msg.pinExpiresAt = nextPinned && durationMs ? new Date(now.getTime() + durationMs) : null;
+    msg.pinnedBy = nextPinned
+      ? { userId: myId, name: req.user.name || "User" }
+      : { userId: null, name: "" };
+
+    await msg.save();
+
+    const payload = {
+      messageId: msg._id,
+      isPinned: msg.isPinned,
+      pinnedAt: msg.pinnedAt,
+      pinDuration: msg.pinDuration,
+      pinExpiresAt: msg.pinExpiresAt,
+      pinnedBy: msg.pinnedBy,
+      groupId: msg.groupId,
+    };
+
+    const io = getIO(req);
+    if (io) {
+      if (msg.groupId) {
+        io.to(`group_${msg.groupId.toString()}`).emit("message_pinned", payload);
+      } else {
+        if (msg.receiver) io.to(`user_${msg.receiver.toString()}`).emit("message_pinned", payload);
+        if (msg.sender) io.to(`user_${msg.sender.toString()}`).emit("message_pinned", payload);
+      }
+    }
+
+    return res.json({ success: true, ...payload });
+  } catch (err) {
+    console.error("Pin message error:", err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/chat/messages/:messageId/info — Read & delivery receipts for a message
+// ─────────────────────────────────────────────────────────────────────────────
+router.get("/messages/:messageId/info", protect, async (req, res) => {
+  try {
+    const { messageId } = req.params;
+    const allMyIds = [req.user.actualId, req.user._id].filter(Boolean).map((id) => id.toString());
+
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ error: "Invalid messageId" });
+    }
+
+    const msg = await Message.findById(messageId).lean();
+    if (!msg) {
+      return res.status(404).json({ error: "Message not found" });
+    }
+
+    const senderIdStr = msg.sender ? msg.sender.toString() : "";
+
+    if (msg.groupId) {
+      const group = await ChatGroup.findOne({ _id: msg.groupId, isDeleted: false }).lean();
+      if (!group) {
+        return res.status(404).json({ error: "Group not found" });
+      }
+      const isMember = Array.isArray(group.members) && group.members.some(
+        (m) => m.userId && allMyIds.includes(m.userId.toString())
+      );
+      if (!isMember && req.user.role !== "admin") {
+        return res.status(403).json({ error: "Not authorized to inspect message info in this group" });
+      }
+
+      const rawMembers = Array.isArray(group.members) ? group.members : [];
+      const memberProfiles = await Promise.all(
+        rawMembers.map(async (m) => {
+          const uidStr = m.userId ? m.userId.toString() : "";
+          const participant = await resolveParticipant(m.userId);
+          return {
+            memberUserId: uidStr,
+            participantId: participant?._id ? participant._id.toString() : uidStr,
+            participant,
+          };
+        })
+      );
+
+      // Map every known readBy entry by userId string -> readAt
+      const readAtMap = new Map();
+      if (Array.isArray(msg.readBy)) {
+        for (const r of msg.readBy) {
+          const rId = r?.userId ? r.userId.toString() : "";
+          if (!rId || rId === senderIdStr) continue;
+          const prevTime = readAtMap.get(rId);
+          const nextTime = r.readAt || msg.createdAt;
+          if (!prevTime || new Date(nextTime) > new Date(prevTime)) {
+            readAtMap.set(rId, nextTime);
+          }
+        }
+      }
+
+      const readByList = [];
+      const deliveredToList = [];
+      const seenMemberIds = new Set();
+
+      for (const mp of memberProfiles) {
+        const canonicalId = mp.participantId || mp.memberUserId;
+        if (!canonicalId || canonicalId === senderIdStr || mp.memberUserId === senderIdStr) continue;
+        if (seenMemberIds.has(canonicalId)) continue;
+        seenMemberIds.add(canonicalId);
+
+        const matchedReadAt = readAtMap.get(mp.memberUserId) || readAtMap.get(canonicalId) || null;
+        const baseUser = {
+          userId: canonicalId,
+          name: mp.participant?.name || "Member",
+          employeeId: mp.participant?.employeeId || "",
+          department: mp.participant?.department || "",
+          positionName: mp.participant?.positionName || "",
+          profileImageUrl: mp.participant?.profileImageUrl || null,
+        };
+
+        if (matchedReadAt) {
+          readByList.push({ ...baseUser, readAt: matchedReadAt });
+        } else {
+          deliveredToList.push({ ...baseUser, deliveredAt: msg.createdAt });
+        }
+      }
+
+      readByList.sort((a, b) => new Date(b.readAt) - new Date(a.readAt));
+      deliveredToList.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+
+      return res.json({
+        isGroup: true,
+        messageId: msg._id,
+        createdAt: msg.createdAt,
+        readBy: readByList,
+        deliveredTo: deliveredToList,
+      });
+    }
+
+    // 1-on-1 direct message authorization & receipt details
+    const isParticipant =
+      (senderIdStr && allMyIds.includes(senderIdStr)) ||
+      (msg.receiver && allMyIds.includes(msg.receiver.toString()));
+    if (!isParticipant) {
+      return res.status(403).json({ error: "Not authorized to inspect this message info" });
+    }
+
+    return res.json({
+      isGroup: false,
+      messageId: msg._id,
+      createdAt: msg.createdAt,
+      isRead: Boolean(msg.isRead),
+      readAt: msg.readAt || null,
+      deliveredAt: msg.createdAt,
+    });
+  } catch (err) {
+    console.error("Message info error:", err);
     return res.status(500).json({ error: err.message });
   }
 });

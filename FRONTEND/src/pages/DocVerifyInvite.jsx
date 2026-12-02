@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Send, Plus, X, RefreshCw, Mail, Building2, UserPlus, History,
@@ -40,6 +40,7 @@ const DocVerifyInvite = () => {
   const [selectedCompany, setSelectedCompany] = useState('');
   const [loadingCompanies, setLoadingCompanies] = useState(true);
   const [sending, setSending] = useState(false);
+  const sendLockRef = useRef(false);
 
   const [templates, setTemplates] = useState(() => {
     const list = sessionStorage.getItem('doc_verify_templates_list');
@@ -242,9 +243,27 @@ const DocVerifyInvite = () => {
   const parseSubject = () => emailSubject.replace('[Company Name]', getCompanyName());
 
   // Function to check if email already sent
+  const dedupeInviteRows = (rows) => {
+    const seen = new Set();
+    const unique = [];
+    for (const row of rows) {
+      const cleanEmail = (row?.email || '').trim().toLowerCase();
+      if (!cleanEmail) {
+        if (row?.fullName) unique.push(row);
+        continue;
+      }
+      if (seen.has(cleanEmail)) continue;
+      seen.add(cleanEmail);
+      unique.push({ ...row, email: cleanEmail });
+    }
+    return unique;
+  };
+
   const checkEmailAlreadySent = async (email) => {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail) return false;
     try {
-      const res = await api.get(`/api/doc-verification/company/${selectedCompany}/check/${encodeURIComponent(email)}`);
+      const res = await api.get(`/api/doc-verification/company/${selectedCompany}/check/${encodeURIComponent(cleanEmail)}`);
       return res.data.alreadySent || false;
     } catch (error) {
       console.error('Error checking email:', error);
@@ -254,27 +273,31 @@ const DocVerifyInvite = () => {
 
   const handleSendSingle = async (e) => {
     e.preventDefault();
+    if (sendLockRef.current || sending) return;
     if (!selectedCompany) return alert('Please select a company first');
 
-    // Check if email already sent
-    const alreadySent = await checkEmailAlreadySent(singleData.email);
-    if (alreadySent) {
-      Swal.fire({
-        icon: 'warning',
-        title: 'Already Sent!',
-        html: `Document verification email has already been sent to <strong>${singleData.email}</strong> with PRF message.`,
-        confirmButtonColor: '#7c3aed',
-        confirmButtonText: 'OK'
-      });
-      return;
-    }
+    const cleanEmail = (singleData.email || '').trim().toLowerCase();
+    if (!cleanEmail) return alert('Please enter a valid email');
 
+    sendLockRef.current = true;
     setSending(true);
     try {
-      // Backend saves to DB, fires email in background (fire-and-forget — same as offerLetterRoutes)
-      // No separate mail call needed — responds instantly
+      // Check if email already sent before sending
+      const alreadySent = await checkEmailAlreadySent(cleanEmail);
+      if (alreadySent) {
+        Swal.fire({
+          icon: 'warning',
+          title: 'Already Sent!',
+          html: `Document verification email has already been sent to <strong>${cleanEmail}</strong> with PRF message.`,
+          confirmButtonColor: '#7c3aed',
+          confirmButtonText: 'OK'
+        });
+        return;
+      }
+
       await api.post('/api/doc-verification/invite', {
         ...singleData,
+        email: cleanEmail,
         companyId: selectedCompany,
         formBaseUrl: FORM_BASE,
         emailSubject: parseSubject(),
@@ -299,53 +322,14 @@ const DocVerifyInvite = () => {
       });
     } finally {
       setSending(false);
+      sendLockRef.current = false;
     }
-  };
-
-  const handleSendBulk = async (e) => {
-    e.preventDefault();
-    if (!selectedCompany) return alert('Please select a company first');
-    const validRows = bulkRows.filter(r => r.email && r.email.includes('@'));
-    if (!validRows.length) return alert('Add at least one valid email');
-
-    // Check for already sent emails in bulk
-    const emailsToCheck = validRows.map(row => row.email);
-    const alreadySentEmails = [];
-
-    for (const email of emailsToCheck) {
-      const alreadySent = await checkEmailAlreadySent(email);
-      if (alreadySent) {
-        alreadySentEmails.push(email);
-      }
-    }
-
-    if (alreadySentEmails.length > 0) {
-      Swal.fire({
-        icon: 'warning',
-        title: 'Some Emails Already Sent!',
-        html: `The following emails have already received document verification with PRF message:<br/><br/>
-               <strong>${alreadySentEmails.join('<br/>')}</strong><br/><br/>
-               Do you want to continue sending to remaining emails?`,
-        showCancelButton: true,
-        confirmButtonColor: '#7c3aed',
-        cancelButtonColor: '#d33',
-        confirmButtonText: 'Yes, send remaining',
-        cancelButtonText: 'Cancel'
-      }).then(async (result) => {
-        if (result.isConfirmed) {
-          // Filter out already sent emails
-          const remainingRows = validRows.filter(row => !alreadySentEmails.includes(row.email));
-          await sendBulkInvites(remainingRows);
-        }
-      });
-      return;
-    }
-
-    await sendBulkInvites(validRows);
   };
 
   const sendBulkInvites = async (rowsToSend) => {
     if (rowsToSend.length === 0) {
+      setSending(false);
+      sendLockRef.current = false;
       Swal.fire({
         icon: 'info',
         title: 'No Emails to Send',
@@ -355,10 +339,10 @@ const DocVerifyInvite = () => {
       return;
     }
 
+    sendLockRef.current = true;
     setSending(true);
     try {
       // Backend saves all invites to DB and fires all emails in background (fire-and-forget)
-      // No separate mail loop needed — responds instantly
       await api.post('/api/doc-verification/bulk-invite', {
         employees: rowsToSend,
         companyId: selectedCompany,
@@ -385,6 +369,53 @@ const DocVerifyInvite = () => {
       });
     } finally {
       setSending(false);
+      sendLockRef.current = false;
+    }
+  };
+
+  const handleSendBulk = async (e) => {
+    e.preventDefault();
+    if (sendLockRef.current || sending) return;
+    if (!selectedCompany) return alert('Please select a company first');
+    const validRows = dedupeInviteRows(bulkRows.filter(r => r.email && r.email.includes('@')));
+    if (!validRows.length) return alert('Add at least one valid email');
+
+    sendLockRef.current = true;
+    setSending(true);
+    try {
+      const checkResults = await Promise.all(
+        validRows.map(async (row) => ({
+          email: row.email,
+          alreadySent: await checkEmailAlreadySent(row.email),
+        }))
+      );
+      const alreadySentEmails = checkResults.filter((r) => r.alreadySent).map((r) => r.email);
+
+      if (alreadySentEmails.length > 0) {
+        const alreadySet = new Set(alreadySentEmails);
+        const result = await Swal.fire({
+          icon: 'warning',
+          title: 'Some Emails Already Sent!',
+          html: `The following emails have already received document verification with PRF message:<br/><br/>
+                 <strong>${alreadySentEmails.join('<br/>')}</strong><br/><br/>
+                 Do you want to continue sending to remaining emails?`,
+          showCancelButton: true,
+          confirmButtonColor: '#7c3aed',
+          cancelButtonColor: '#d33',
+          confirmButtonText: 'Yes, send remaining',
+          cancelButtonText: 'Cancel'
+        });
+        if (result.isConfirmed) {
+          const remainingRows = validRows.filter(row => !alreadySet.has(row.email));
+          await sendBulkInvites(remainingRows);
+        }
+        return;
+      }
+
+      await sendBulkInvites(validRows);
+    } finally {
+      setSending(false);
+      sendLockRef.current = false;
     }
   };
 
@@ -490,7 +521,7 @@ const DocVerifyInvite = () => {
           return { email, name, fullName, role, department, employmentType };
         });
 
-        const validRows = mappedRows.filter(r => r.email || r.fullName);
+        const validRows = dedupeInviteRows(mappedRows.filter(r => r.email || r.fullName));
 
         if (validRows.length === 0) {
           Swal.fire({

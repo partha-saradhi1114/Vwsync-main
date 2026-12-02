@@ -410,24 +410,15 @@ export default function AdminAICopilot({ admin }) {
   return (
     <>
       {/* 🚀 FLOATING ADMIN COPILOT BUTTON */}
-      <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 select-none">
+      <div className="fixed bottom-3 right-3 z-50 select-none">
         {!isOpen && (
           <button
             onClick={() => setIsOpen(true)}
-            className="group relative flex items-center justify-center p-3.5 bg-gradient-to-r from-violet-700 via-indigo-700 to-purple-800 text-white rounded-full shadow-2xl hover:shadow-violet-500/50 hover:scale-105 active:scale-95 transition-all duration-300 border border-white/20"
+            className="w-11 h-11 flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 text-white rounded-full shadow-lg shadow-indigo-500/30 hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer"
             title="Ask VSync Admin AI Copilot"
+            aria-label="Open AI Copilot"
           >
-            <span className="absolute -inset-1 bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-700 rounded-full blur opacity-70 group-hover:opacity-100 transition duration-500 animate-pulse"></span>
-
-            <div className="relative flex items-center gap-2 px-2 py-0.5">
-              <span className="font-semibold text-sm tracking-wide">
-                Ai copilot
-              </span>
-              <span className="flex h-2.5 w-2.5 relative">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400"></span>
-              </span>
-            </div>
+            <Sparkles className="w-5 h-5" />
           </button>
         )}
       </div>

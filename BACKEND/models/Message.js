@@ -78,6 +78,7 @@ const MessageSchema = new mongoose.Schema(
     ],
 
     isRead:    { type: Boolean, default: false },
+    readAt:    { type: Date, default: null },
     isEdited:  { type: Boolean, default: false },
     isDeleted: { type: Boolean, default: false },
     isSystem:  { type: Boolean, default: false },
@@ -117,6 +118,29 @@ const MessageSchema = new mongoose.Schema(
       userName: { type: String, default: "" },
       deletedAt: { type: Date, default: null },
     },
+
+    // WhatsApp-style Reply / Forward / Pin metadata (additive & backward-compatible)
+    replyTo: {
+      type: new mongoose.Schema(
+        {
+          messageId: { type: mongoose.Schema.Types.ObjectId, default: null },
+          senderName: { type: String, default: "" },
+          message: { type: String, default: "" },
+          attachmentLabel: { type: String, default: "" },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
+    isForwarded: { type: Boolean, default: false },
+    isPinned: { type: Boolean, default: false },
+    pinnedAt: { type: Date, default: null },
+    pinDuration: { type: String, enum: ["24h", "7d", "always", null], default: null },
+    pinExpiresAt: { type: Date, default: null },
+    pinnedBy: {
+      userId: { type: mongoose.Schema.Types.ObjectId, default: null },
+      name: { type: String, default: "" },
+    },
   },
   { timestamps: true }
 );
@@ -127,5 +151,7 @@ MessageSchema.index({ "clearedFor.userId": 1 });
 MessageSchema.index({ sender: 1, receiver: 1, createdAt: 1 });
 MessageSchema.index({ receiver: 1, isRead: 1 });
 MessageSchema.index({ groupId: 1, createdAt: 1 });
+MessageSchema.index({ groupId: 1, isPinned: 1 });
+MessageSchema.index({ isPinned: 1 });
 
 export default mongoose.model("Message", MessageSchema);

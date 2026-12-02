@@ -65,6 +65,7 @@ import initBirthdayCron from "./cron/birthdayCron.js";
 import copilotRoutes from "./routes/copilotRoutes.js";
 import adminCopilotRoutes from "./routes/adminCopilotRoutes.js";
 import { seedCopilotKnowledge } from "./services/copilotIngestion.js";
+import { ensureDocumentVerificationIntegrity } from "./models/DocumentVerification.js";
 import welcomeKitRoutes from "./routes/Welcomekitroutes.js";
 import fieldTrackingRoutes from "./routes/fieldTrackingRoutes.js";
 import expenseRoutes from "./routes/expenseRoutes.js";
@@ -388,6 +389,10 @@ const connectMongoDB = async () => {
     // Seed/verify HR knowledge base embeddings into MongoDB (hash-based content versioning)
     seedCopilotKnowledge("global").catch((err) =>
       console.warn("⚠️ Copilot knowledge seeding error:", err.message)
+    );
+    // Clean up any legacy duplicate doc-verification rows and enforce { email, company } uniqueness
+    ensureDocumentVerificationIntegrity().catch((err) =>
+      console.warn("⚠️ DocumentVerification integrity check error:", err.message)
     );
     // Initialize automated scheduled jobs
     initBirthdayCron();

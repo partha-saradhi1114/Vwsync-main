@@ -76,10 +76,10 @@
   scrollbar-width: none;
 }
 
-/* Soft Bubbles Chat Wallpaper */
+/* Ivory Slate Chat Wallpaper — Soft Light Bubbles */
 .chat-bubbles-wallpaper {
-  background-color: #F9FCF9;
-  background-image: url("data:image/svg+xml,%3Csvg width='400' height='400' viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%2310B981' fill-opacity='0.035'%3E%3Ccircle cx='0' cy='0' r='35'/%3E%3Ccircle cx='400' cy='0' r='35'/%3E%3Ccircle cx='0' cy='400' r='35'/%3E%3Ccircle cx='400' cy='400' r='35'/%3E%3Ccircle cx='210' cy='0' r='28'/%3E%3Ccircle cx='210' cy='400' r='28'/%3E%3Ccircle cx='0' cy='240' r='42'/%3E%3Ccircle cx='400' cy='240' r='42'/%3E%3Ccircle cx='105' cy='115' r='48'/%3E%3Ccircle cx='310' cy='95' r='58'/%3E%3Ccircle cx='220' cy='210' r='22'/%3E%3Ccircle cx='120' cy='280' r='36'/%3E%3Ccircle cx='295' cy='305' r='64'/%3E%3Ccircle cx='355' cy='175' r='24'/%3E%3Ccircle cx='70' cy='355' r='26'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: #F8FAFC;
+  background-image: url("data:image/svg+xml,%3Csvg width='400' height='400' viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23334155' fill-opacity='0.02'%3E%3Ccircle cx='0' cy='0' r='35'/%3E%3Ccircle cx='400' cy='0' r='35'/%3E%3Ccircle cx='0' cy='400' r='35'/%3E%3Ccircle cx='400' cy='400' r='35'/%3E%3Ccircle cx='210' cy='0' r='28'/%3E%3Ccircle cx='210' cy='400' r='28'/%3E%3Ccircle cx='0' cy='240' r='42'/%3E%3Ccircle cx='400' cy='240' r='42'/%3E%3Ccircle cx='105' cy='115' r='48'/%3E%3Ccircle cx='310' cy='95' r='58'/%3E%3Ccircle cx='220' cy='210' r='22'/%3E%3Ccircle cx='120' cy='280' r='36'/%3E%3Ccircle cx='295' cy='305' r='64'/%3E%3Ccircle cx='355' cy='175' r='24'/%3E%3Ccircle cx='70' cy='355' r='26'/%3E%3C/g%3E%3C/svg%3E");
   background-repeat: repeat;
   background-size: 400px 400px;
 }

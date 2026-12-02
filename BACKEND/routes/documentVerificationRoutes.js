@@ -3,12 +3,16 @@ import multer from 'multer';
 import axios from 'axios';
 import { v2 as cloudinary } from 'cloudinary';
 import { v4 as uuidv4 } from 'uuid';
-import DocumentVerification from '../models/DocumentVerification.js';
+import DocumentVerification, {
+  deduplicateVerificationList,
+  ensureDocumentVerificationIntegrity,
+} from '../models/DocumentVerification.js';
 import Company from '../models/CompanyModel.js';
 import { protect, restrictTo } from '../middleware/authMiddleware.js';
 import customTransporter from '../config/nodemailer.js';
 
 const router = express.Router();
+const normalizeEmail = (email) => (typeof email === 'string' ? email.trim().toLowerCase() : '');
 
 // ---------------------------------------------------
 // FIRE-AND-FORGET MAIL HELPER
@@ -113,11 +117,11 @@ router.get('/company/:companyId/check/:email', protect, restrictTo('admin', 'sup
       return res.status(403).json({ error: "Unauthorized access to this company" });
     }
 
-    const decodedEmail = decodeURIComponent(email);
+    const decodedEmail = normalizeEmail(decodeURIComponent(email));
 
     const existing = await DocumentVerification.findOne({
       company: companyId,
-      email: decodedEmail.toLowerCase()
+      email: decodedEmail
     });
 
     res.json({ alreadySent: !!existing });
@@ -132,9 +136,11 @@ router.get('/company/:companyId/check/:email', protect, restrictTo('admin', 'sup
 // ---------------------------------------------------
 router.post('/invite', protect, restrictTo('admin', 'support-admin'), async (req, res) => {
   try {
+    await ensureDocumentVerificationIntegrity();
     const { email, name, fullName, role, department, employmentType, companyId, formBaseUrl, emailSubject, emailMessage } = req.body;
+    const emailLower = normalizeEmail(email);
 
-    if (!email || !companyId) {
+    if (!emailLower || !companyId) {
       return res.status(400).json({ success: false, error: 'Email and Company ID are required' });
     }
 
@@ -142,7 +148,7 @@ router.post('/invite', protect, restrictTo('admin', 'support-admin'), async (req
     if (!company) return res.status(404).json({ success: false, error: 'Company not found' });
 
     // Check if already exists and prevent resend
-    let existing = await DocumentVerification.findOne({ email: email.toLowerCase(), company: companyId });
+    let existing = await DocumentVerification.findOne({ email: emailLower, company: companyId });
 
     // If already exists and status is not 'rejected', prevent resend
     if (existing && existing.status !== 'rejected') {
@@ -169,7 +175,7 @@ router.post('/invite', protect, restrictTo('admin', 'support-admin'), async (req
       await existing.save();
     } else {
       existing = await DocumentVerification.create({
-        email: email.toLowerCase(),
+        email: emailLower,
         name, fullName, role, department, employmentType,
         company: companyId,
         invitedBy: req.user._id,
@@ -184,7 +190,7 @@ router.post('/invite', protect, restrictTo('admin', 'support-admin'), async (req
 
     // Fire-and-forget email — same pattern as offerLetterRoutes.js
     fireDocVerifyMail({
-      to: email,
+      to: emailLower,
       name: name || fullName,
       role, department, employmentType,
       companyName: company.name,
@@ -198,6 +204,12 @@ router.post('/invite', protect, restrictTo('admin', 'support-admin'), async (req
       formLink
     });
   } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(400).json({
+        success: false,
+        error: 'Document verification already sent to this email. Please check history.'
+      });
+    }
     console.error('DocVerify invite error:', error);
     res.status(500).json({ success: false, error: error.message || 'Failed to save invitation' });
   }
@@ -208,6 +220,7 @@ router.post('/invite', protect, restrictTo('admin', 'support-admin'), async (req
 // ---------------------------------------------------
 router.post('/bulk-invite', protect, restrictTo('admin', 'support-admin'), async (req, res) => {
   try {
+    await ensureDocumentVerificationIntegrity();
     const { employees, companyId, formBaseUrl, emailSubject, emailMessage } = req.body;
 
     if (!employees || !Array.isArray(employees) || !companyId) {
@@ -219,12 +232,19 @@ router.post('/bulk-invite', protect, restrictTo('admin', 'support-admin'), async
 
     const results = { success: [], failed: [], skipped: [], employeesWithLinks: [] };
     const docSlots = DOCUMENT_FIELDS.map(f => ({ fieldKey: f.fieldKey, label: f.label, fileUrl: null, adminVerified: false }));
+    const seenInBatch = new Set();
 
     for (const emp of employees) {
-      if (!emp.email) { results.failed.push({ email: 'unknown', reason: 'No email' }); continue; }
+      const emailLower = normalizeEmail(emp?.email);
+      if (!emailLower) { results.failed.push({ email: 'unknown', reason: 'No email' }); continue; }
+      if (seenInBatch.has(emailLower)) {
+        results.skipped.push({ email: emailLower, reason: 'Duplicate entry in batch' });
+        continue;
+      }
+      seenInBatch.add(emailLower);
+
       try {
         const token = uuidv4();
-        const emailLower = emp.email.toLowerCase();
 
         let existing = await DocumentVerification.findOne({ email: emailLower, company: companyId });
 
@@ -262,11 +282,15 @@ router.post('/bulk-invite', protect, restrictTo('admin', 'support-admin'), async
           formLink, emailSubject, emailMessage,
         });
 
-        results.employeesWithLinks.push({ ...emp, formLink });
+        results.employeesWithLinks.push({ ...emp, email: emailLower, formLink });
         results.success.push(emailLower);
 
       } catch (err) {
-        results.failed.push({ email: emp.email, reason: err.message });
+        if (err?.code === 11000) {
+          results.skipped.push({ email: emailLower, reason: 'Already sent previously' });
+        } else {
+          results.failed.push({ email: emp.email, reason: err.message });
+        }
       }
     }
 
@@ -372,6 +396,7 @@ router.post('/submit/:token', async (req, res) => {
 // ---------------------------------------------------
 router.get('/company/:companyId', protect, restrictTo('admin', 'support-admin'), async (req, res) => {
   try {
+    await ensureDocumentVerificationIntegrity();
     // Ensure admin owns this company
     const company = await Company.findOne({ _id: req.params.companyId, adminId: req.user._id });
     if (!company) {
@@ -381,7 +406,7 @@ router.get('/company/:companyId', protect, restrictTo('admin', 'support-admin'),
     const records = await DocumentVerification.find({ company: req.params.companyId })
       .populate('company', 'name')
       .sort({ invitedAt: -1 });
-    res.status(200).json({ success: true, data: records });
+    res.status(200).json({ success: true, data: deduplicateVerificationList(records) });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }
@@ -392,6 +417,7 @@ router.get('/company/:companyId', protect, restrictTo('admin', 'support-admin'),
 // ---------------------------------------------------
 router.get('/all', protect, restrictTo('admin', 'support-admin'), async (req, res) => {
   try {
+    await ensureDocumentVerificationIntegrity();
     // Determine which companies this user can see
     let companyFilter = {};
 
@@ -411,7 +437,7 @@ router.get('/all', protect, restrictTo('admin', 'support-admin'), async (req, re
     const records = await DocumentVerification.find(companyFilter)
       .populate('company', 'name')
       .sort({ invitedAt: -1 });
-    res.status(200).json({ success: true, data: records });
+    res.status(200).json({ success: true, data: deduplicateVerificationList(records) });
   } catch (error) {
     console.error('Get all doc verification records error:', error);
     res.status(500).json({ success: false, error: error.message });

@@ -13,7 +13,9 @@ import {
   FaPaperclip, FaPlus, FaFileAlt, FaFilePdf, FaDownload,
   FaImage, FaUserFriends, FaCircle, FaUserPlus, FaEraser, FaSignOutAlt,
   FaVideo, FaMicrophone, FaMusic, FaPlay, FaPause,
-  FaFileWord, FaFileExcel, FaFilePowerpoint, FaFileCode, FaFileArchive, FaArchive
+  FaFileWord, FaFileExcel, FaFilePowerpoint, FaFileCode, FaFileArchive, FaArchive,
+  FaReply, FaCopy, FaShareSquare, FaThumbtack, FaAngleDoubleRight, FaInfoCircle,
+  FaChevronUp, FaChevronDown
 } from "react-icons/fa";
 
 const SOCKET_URL =
@@ -267,8 +269,8 @@ const VoiceNotePlayer = ({ att, isMe, onDownload, isDownloading }) => {
           onClick={togglePlay}
           className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-transform active:scale-95 shadow-sm cursor-pointer ${
             isMe
-              ? "bg-[#1E5E3A] text-white hover:bg-[#164a2e]"
-              : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+              ? "bg-[#334155] text-white hover:bg-slate-800"
+              : "bg-[#E2E8F0] text-[#334155] hover:bg-slate-300"
           }`}
           title={isPlaying ? "Pause" : "Play"}
         >
@@ -294,11 +296,9 @@ const VoiceNotePlayer = ({ att, isMe, onDownload, isDownloading }) => {
                 style={{ height: `${heightPct}%` }}
                 className={`flex-1 rounded-full min-w-[2px] transition-colors ${
                   isPlayed
-                    ? isMe
-                      ? "bg-emerald-700"
-                      : "bg-emerald-700"
+                    ? "bg-[#334155]"
                     : isMe
-                    ? "bg-emerald-300/60"
+                    ? "bg-[#334155]/30"
                     : "bg-slate-200"
                 }`}
               />
@@ -313,8 +313,8 @@ const VoiceNotePlayer = ({ att, isMe, onDownload, isDownloading }) => {
           disabled={isDownloading}
           className={`p-2 rounded-xl transition-colors cursor-pointer flex-shrink-0 ${
             isMe
-              ? "text-emerald-800 hover:text-emerald-950 hover:bg-emerald-200/60"
-              : "text-slate-400 hover:text-emerald-700 hover:bg-slate-100"
+              ? "text-[#334155] hover:text-slate-900 hover:bg-slate-300/60"
+              : "text-slate-400 hover:text-[#334155] hover:bg-slate-100"
           }`}
           title="Download audio"
         >
@@ -328,7 +328,7 @@ const VoiceNotePlayer = ({ att, isMe, onDownload, isDownloading }) => {
 
       {/* Bottom Row: Length & File Size side-by-side */}
       <div className="flex items-center justify-between text-[11px] mt-1.5 px-0.5">
-        <span className={`font-medium ${isMe ? "text-emerald-900/80" : "text-slate-500"}`}>
+        <span className={`font-medium ${isMe ? "text-[#334155]/85" : "text-slate-500"}`}>
           {duration > 0 && isFinite(duration)
             ? `${formatAudioTime(currentTime)} / ${formatAudioTime(duration)}`
             : formatAudioTime(currentTime)}
@@ -519,7 +519,7 @@ const ConnectWithEmployee = () => {
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
   const [isGroupInfoModalOpen, setIsGroupInfoModalOpen] = useState(false);
   const [isDirectProfileModalOpen, setIsDirectProfileModalOpen] = useState(false);
-  const [deleteTargetMsg, setDeleteTargetMsg] = useState(null);
+  const [deleteTargetMsgs, setDeleteTargetMsgs] = useState([]);
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
   const [addMemberIds, setAddMemberIds] = useState(new Set());
   const [addingMembers, setAddingMembers] = useState(false);
@@ -562,7 +562,7 @@ const ConnectWithEmployee = () => {
   // ── Presence & Typing ────────────────────────────────────────────────────
   const [onlineUserIds, setOnlineUserIds] = useState(new Set());
   const [typingUsers, setTypingUsers] = useState(new Set());
-  const [groupTypingUsers, setGroupTypingUsers] = useState({}); // userId -> userName
+  const [groupTypingUsers, setGroupTypingUsers] = useState({}); // groupId -> { userId: userName }
 
   // ── Active Chat State ────────────────────────────────────────────────────
   const [directMessages, setDirectMessages] = useState([]);
@@ -570,6 +570,23 @@ const ConnectWithEmployee = () => {
   const [directSearchTerm, setDirectSearchTerm] = useState("");
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [editingMessageId, setEditingMessageId] = useState(null);
+  const [replyToMsg, setReplyToMsg] = useState(null);
+  const [forwardTargetMsgs, setForwardTargetMsgs] = useState([]);
+  const [forwardSearchTerm, setForwardSearchTerm] = useState("");
+  const [forwardingTargets, setForwardingTargets] = useState(new Set());
+  const [isForwarding, setIsForwarding] = useState(false);
+  const [isSharingMessages, setIsSharingMessages] = useState(false);
+  const [isInChatSearchOpen, setIsInChatSearchOpen] = useState(false);
+  const [inChatSearchQuery, setInChatSearchQuery] = useState("");
+  const [inChatMatchIdx, setInChatMatchIdx] = useState(0);
+  const [selectionAction, setSelectionAction] = useState(null);
+  const [selectedMsgIds, setSelectedMsgIds] = useState(new Set());
+  const [pinTargetMsg, setPinTargetMsg] = useState(null);
+  const [pinDuration, setPinDuration] = useState("7d");
+  const [highlightedMsgId, setHighlightedMsgId] = useState(null);
+  const [infoTargetMsg, setInfoTargetMsg] = useState(null);
+  const [messageInfoData, setMessageInfoData] = useState(null);
+  const [isLoadingMessageInfo, setIsLoadingMessageInfo] = useState(false);
   const [openMenuId, setOpenMenuId] = useState(null);
   const [isListLoading, setIsListLoading] = useState(true);
   const [isChatLoading, setIsChatLoading] = useState(false);
@@ -617,8 +634,12 @@ const ConnectWithEmployee = () => {
   const directChatEndRef = useRef(null);
   const chatContainerRef = useRef(null);
   const sidebarContainerRef = useRef(null);
+  const messageInputRef = useRef(null);
+  const inChatSearchInputRef = useRef(null);
+  const highlightTimerRef = useRef(null);
   const socketRef = useRef(null);
   const typingTimeoutRef = useRef(null);
+  const remoteTypingTimersRef = useRef({});
   const selectedChatUserRef = useRef(null);
   const selectedGroupRef = useRef(null);
   const currentUserIdRef = useRef(null);
@@ -651,39 +672,86 @@ const ConnectWithEmployee = () => {
   const silentPollMessages = useCallback(async () => {
     if (isSendingRef.current) return;
 
+    const mergePolledMessages = (prev, fresh) => {
+      const freshById = new Map();
+      fresh.forEach((f) => {
+        const fid = f._id?.toString();
+        if (fid) freshById.set(fid, f);
+      });
+
+      let changed = false;
+      const updatedExisting = prev.map((m) => {
+        const mid = m._id?.toString();
+        if (!mid || mid.startsWith("temp_")) return m;
+        const f = freshById.get(mid);
+        if (!f) return m;
+
+        const nextIsPinned = f.isPinned !== undefined ? Boolean(f.isPinned) : Boolean(m.isPinned);
+        const nextReplyTo = f.replyTo !== undefined ? f.replyTo : m.replyTo;
+        const nextReadAt = f.readAt !== undefined ? f.readAt : m.readAt;
+        const nextReadBy = Array.isArray(f.readBy) ? f.readBy : m.readBy;
+        const nextReactions = Array.isArray(f.reactions) ? f.reactions : m.reactions;
+
+        const differs =
+          Boolean(m.isRead) !== Boolean(f.isRead) ||
+          (m.readAt || null) !== (nextReadAt || null) ||
+          (m.readBy?.length || 0) !== (nextReadBy?.length || 0) ||
+          Boolean(m.isPinned) !== nextIsPinned ||
+          Boolean(m.isEdited) !== Boolean(f.isEdited) ||
+          m.message !== f.message ||
+          Boolean(m.deletedForMe) !== Boolean(f.deletedForMe) ||
+          Boolean(m.deletedForEveryone) !== Boolean(f.deletedForEveryone) ||
+          (m.reactions?.length || 0) !== (nextReactions?.length || 0) ||
+          (!m.replyTo && nextReplyTo);
+
+        if (!differs) return m;
+        changed = true;
+        return {
+          ...m,
+          isRead: f.isRead,
+          readAt: nextReadAt,
+          readBy: nextReadBy,
+          isPinned: nextIsPinned,
+          pinnedAt: f.pinnedAt !== undefined ? f.pinnedAt : m.pinnedAt,
+          pinnedBy: f.pinnedBy !== undefined ? f.pinnedBy : m.pinnedBy,
+          isEdited: f.isEdited,
+          message: f.message,
+          attachments: f.attachments,
+          deletedForMe: f.deletedForMe,
+          deletedForEveryone: f.deletedForEveryone,
+          deletedBy: f.deletedBy,
+          reactions: nextReactions,
+          replyTo: nextReplyTo,
+        };
+      });
+
+      const existingIds = new Set(prev.map((m) => m._id?.toString()));
+      const toAdd = fresh.filter((m) => {
+        if (existingIds.has(m._id?.toString())) return false;
+        if (m._id?.toString().startsWith("temp_")) return false;
+        if ((m.isSystem || m.messageType === "system") && prev.some((p) => (p.isSystem || p.messageType === "system") && p.message === m.message)) {
+          return false;
+        }
+        return true;
+      });
+
+      if (!changed && toAdd.length === 0) return prev;
+      return [...updatedExisting, ...toAdd];
+    };
+
     if (selectedChatUserRef.current) {
       const peer = selectedChatUserRef.current;
       try {
         const { data: fresh } = await api.get(`/api/chat/history/${peer._id}`);
         if (!fresh || !Array.isArray(fresh)) return;
 
-        const current = directMessagesRef.current;
-        const currentIds = new Set(current.map(m => m._id?.toString()));
-        const newMsgs = fresh.filter(m => {
-          if (currentIds.has(m._id?.toString())) return false;
-          if (m._id?.toString().startsWith("temp_")) return false;
-          if ((m.isSystem || m.messageType === "system") && current.some(c => (c.isSystem || c.messageType === "system") && c.message === m.message)) {
-            return false;
-          }
-          return true;
-        });
+        const currentIds = new Set(directMessagesRef.current.map((m) => m._id?.toString()));
+        const hasNewMsg = fresh.some(
+          (m) => !currentIds.has(m._id?.toString()) && !m._id?.toString().startsWith("temp_")
+        );
 
-        if (newMsgs.length > 0) {
-          setDirectMessages(prev => {
-            const existingIds = new Set(prev.map(m => m._id?.toString()));
-            const toAdd = fresh.filter(m => {
-              if (existingIds.has(m._id?.toString())) return false;
-              if (m._id?.toString().startsWith("temp_")) return false;
-              if ((m.isSystem || m.messageType === "system") && prev.some(p => (p.isSystem || p.messageType === "system") && p.message === m.message)) {
-                return false;
-              }
-              return true;
-            });
-            if (toAdd.length === 0) return prev;
-            return [...prev, ...toAdd];
-          });
-          playNotificationSound();
-        }
+        setDirectMessages((prev) => mergePolledMessages(prev, fresh));
+        if (hasNewMsg) playNotificationSound();
       } catch (_) {}
     } else if (selectedGroupRef.current) {
       const grp = selectedGroupRef.current;
@@ -692,32 +760,18 @@ const ConnectWithEmployee = () => {
         if (!fresh || !Array.isArray(fresh)) return;
 
         const current = directMessagesRef.current;
-        const currentIds = new Set(current.map(m => m._id?.toString()));
-        const newMsgs = fresh.filter(m => {
+        const currentIds = new Set(current.map((m) => m._id?.toString()));
+        const hasNewMsg = fresh.some((m) => {
           if (currentIds.has(m._id?.toString())) return false;
           if (m._id?.toString().startsWith("temp_")) return false;
-          if ((m.isSystem || m.messageType === "system") && current.some(c => (c.isSystem || c.messageType === "system") && c.message === m.message)) {
+          if ((m.isSystem || m.messageType === "system") && current.some((c) => (c.isSystem || c.messageType === "system") && c.message === m.message)) {
             return false;
           }
           return true;
         });
 
-        if (newMsgs.length > 0) {
-          setDirectMessages(prev => {
-            const existingIds = new Set(prev.map(m => m._id?.toString()));
-            const toAdd = fresh.filter(m => {
-              if (existingIds.has(m._id?.toString())) return false;
-              if (m._id?.toString().startsWith("temp_")) return false;
-              if ((m.isSystem || m.messageType === "system") && prev.some(p => (p.isSystem || p.messageType === "system") && p.message === m.message)) {
-                return false;
-              }
-              return true;
-            });
-            if (toAdd.length === 0) return prev;
-            return [...prev, ...toAdd];
-          });
-          playNotificationSound();
-        }
+        setDirectMessages((prev) => mergePolledMessages(prev, fresh));
+        if (hasNewMsg) playNotificationSound();
       } catch (_) {}
     }
   }, [playNotificationSound]);
@@ -849,6 +903,12 @@ const ConnectWithEmployee = () => {
       });
 
       if (!isOnline && lastSeen) {
+        setTypingUsers(prev => {
+          if (!prev.has(uid)) return prev;
+          const s = new Set(prev);
+          s.delete(uid);
+          return s;
+        });
         setContacts(prev => prev.map(c => sameId(c._id, uid) ? { ...c, lastSeen, lastMessageTime: lastSeen, isOnline: false } : c));
         setChatList(prev => prev.map(c => sameId(c._id, uid) ? { ...c, lastSeen, lastMessageTime: lastSeen, isOnline: false } : c));
         if (sameId(selectedChatUserRef.current?._id, uid)) {
@@ -866,6 +926,19 @@ const ConnectWithEmployee = () => {
     // 1-on-1 Message received
     socket.on("receive_message", (msg) => {
       const senderId = msg.sender?._id ?? msg.sender;
+      const sidKey = senderId?.toString();
+      if (sidKey) {
+        if (remoteTypingTimersRef.current[`dm_${sidKey}`]) {
+          clearTimeout(remoteTypingTimersRef.current[`dm_${sidKey}`]);
+          delete remoteTypingTimersRef.current[`dm_${sidKey}`];
+        }
+        setTypingUsers(prev => {
+          if (!prev.has(sidKey)) return prev;
+          const s = new Set(prev);
+          s.delete(sidKey);
+          return s;
+        });
+      }
       const activePeer = selectedChatUserRef.current;
       const messageTime = msg.createdAt || new Date().toISOString();
 
@@ -918,6 +991,20 @@ const ConnectWithEmployee = () => {
     socket.on("receive_group_message", (msg) => {
       const activeGroup = selectedGroupRef.current;
       const groupId = msg.groupId?.toString();
+      const senderIdStr = (msg.sender?._id ?? msg.sender)?.toString();
+      if (groupId && senderIdStr) {
+        const timerKey = `grp_${groupId}_${senderIdStr}`;
+        if (remoteTypingTimersRef.current[timerKey]) {
+          clearTimeout(remoteTypingTimersRef.current[timerKey]);
+          delete remoteTypingTimersRef.current[timerKey];
+        }
+        setGroupTypingUsers(prev => {
+          if (!prev[groupId]?.[senderIdStr]) return prev;
+          const nextGroup = { ...prev[groupId] };
+          delete nextGroup[senderIdStr];
+          return { ...prev, [groupId]: nextGroup };
+        });
+      }
 
       if (activeGroup && sameId(activeGroup._id, groupId)) {
         setDirectMessages(prev => {
@@ -1012,10 +1099,41 @@ const ConnectWithEmployee = () => {
     });
 
     // Read Receipts
-    socket.on("messages_read", () => {
+    socket.on("messages_read", ({ readAt } = {}) => {
       setDirectMessages(prev => prev.map(m => {
         const sid = m.sender?._id ?? m.sender;
-        return sameId(sid, currentUserIdRef.current) ? { ...m, isRead: true } : m;
+        if (!sameId(sid, currentUserIdRef.current)) return m;
+        return {
+          ...m,
+          isRead: true,
+          readAt: m.readAt || readAt || new Date().toISOString(),
+        };
+      }));
+    });
+
+    // Group Read Receipts
+    socket.on("group_messages_read", ({ groupId, userId: readerId, readEntries }) => {
+      if (!selectedGroupRef.current || !sameId(selectedGroupRef.current._id, groupId)) return;
+      const entries = Array.isArray(readEntries) && readEntries.length > 0
+        ? readEntries
+        : (readerId ? [{ userId: readerId, readAt: new Date().toISOString() }] : []);
+      if (entries.length === 0) return;
+
+      setDirectMessages(prev => prev.map(m => {
+        if (!sameId(m.groupId, groupId)) return m;
+        const senderIdStr = (m.sender?._id ?? m.sender)?.toString();
+        const currentReadBy = Array.isArray(m.readBy) ? m.readBy : [];
+        let changed = false;
+        const nextReadBy = [...currentReadBy];
+        entries.forEach((entry) => {
+          const eid = entry.userId?.toString();
+          if (!eid || eid === senderIdStr) return;
+          if (!nextReadBy.some(r => sameId(r.userId, eid))) {
+            nextReadBy.push({ userId: entry.userId, readAt: entry.readAt || new Date().toISOString() });
+            changed = true;
+          }
+        });
+        return changed ? { ...m, readBy: nextReadBy } : m;
       }));
     });
 
@@ -1037,6 +1155,7 @@ const ConnectWithEmployee = () => {
             message: "Deleted for you",
             attachments: [],
             reactions: [],
+            isPinned: false,
           };
         }
         if (deleteType === "for_everyone" || deletedForEveryone) {
@@ -1048,6 +1167,7 @@ const ConnectWithEmployee = () => {
             message: isMe ? "Deleted for everyone" : `${deletedBy?.userName || "This person"} deleted this message`,
             attachments: [],
             reactions: [],
+            isPinned: false,
           };
         }
         return {
@@ -1056,6 +1176,7 @@ const ConnectWithEmployee = () => {
           message: "This message was deleted",
           attachments: [],
           reactions: [],
+          isPinned: false,
         };
       }));
     });
@@ -1067,42 +1188,97 @@ const ConnectWithEmployee = () => {
       ));
     });
 
-    // 1-on-1 Typing
+    // Message Pin toggled
+    socket.on("message_pinned", ({ messageId, isPinned, pinnedAt, pinDuration: nextDur, pinExpiresAt, pinnedBy }) => {
+      setDirectMessages(prev => prev.map(m =>
+        sameId(m._id, messageId)
+          ? { ...m, isPinned, pinnedAt, pinDuration: nextDur, pinExpiresAt, pinnedBy }
+          : m
+      ));
+    });
+
+    // 1-on-1 Typing (track globally so both chatlist & open chat header/canvas show it)
     socket.on("user_typing", ({ userId }) => {
-      const peer = selectedChatUserRef.current;
-      if (peer && sameId(userId, peer._id)) {
-        setTypingUsers(prev => new Set([...prev, userId?.toString()]));
-      }
+      const uid = userId?.toString();
+      if (!uid || sameId(uid, currentUserIdRef.current)) return;
+
+      setTypingUsers(prev => {
+        if (prev.has(uid)) return prev;
+        return new Set([...prev, uid]);
+      });
+
+      const timerKey = `dm_${uid}`;
+      if (remoteTypingTimersRef.current[timerKey]) clearTimeout(remoteTypingTimersRef.current[timerKey]);
+      remoteTypingTimersRef.current[timerKey] = setTimeout(() => {
+        setTypingUsers(prev => {
+          if (!prev.has(uid)) return prev;
+          const s = new Set(prev);
+          s.delete(uid);
+          return s;
+        });
+        delete remoteTypingTimersRef.current[timerKey];
+      }, 4500);
     });
 
     socket.on("user_stopped_typing", ({ userId }) => {
+      const uid = userId?.toString();
+      if (!uid) return;
+      if (remoteTypingTimersRef.current[`dm_${uid}`]) {
+        clearTimeout(remoteTypingTimersRef.current[`dm_${uid}`]);
+        delete remoteTypingTimersRef.current[`dm_${uid}`];
+      }
       setTypingUsers(prev => {
+        if (!prev.has(uid)) return prev;
         const s = new Set(prev);
-        s.delete(userId?.toString());
+        s.delete(uid);
         return s;
       });
     });
 
     // Group Typing
     socket.on("group_user_typing", ({ groupId, userId, userName }) => {
-      const grp = selectedGroupRef.current;
-      if (grp && sameId(grp._id, groupId) && !sameId(userId, currentUserIdRef.current)) {
-        setGroupTypingUsers(prev => ({ ...prev, [userId]: userName }));
-      }
+      const gid = groupId?.toString();
+      const uid = userId?.toString();
+      if (!gid || !uid || sameId(uid, currentUserIdRef.current)) return;
+
+      setGroupTypingUsers(prev => ({
+        ...prev,
+        [gid]: { ...(prev[gid] || {}), [uid]: userName || "Member" },
+      }));
+
+      const timerKey = `grp_${gid}_${uid}`;
+      if (remoteTypingTimersRef.current[timerKey]) clearTimeout(remoteTypingTimersRef.current[timerKey]);
+      remoteTypingTimersRef.current[timerKey] = setTimeout(() => {
+        setGroupTypingUsers(prev => {
+          if (!prev[gid]?.[uid]) return prev;
+          const nextGroup = { ...prev[gid] };
+          delete nextGroup[uid];
+          return { ...prev, [gid]: nextGroup };
+        });
+        delete remoteTypingTimersRef.current[timerKey];
+      }, 4500);
     });
 
     socket.on("group_user_stopped_typing", ({ groupId, userId }) => {
-      const grp = selectedGroupRef.current;
-      if (grp && sameId(grp._id, groupId)) {
-        setGroupTypingUsers(prev => {
-          const next = { ...prev };
-          delete next[userId];
-          return next;
-        });
+      const gid = groupId?.toString();
+      const uid = userId?.toString();
+      if (!gid || !uid) return;
+      const timerKey = `grp_${gid}_${uid}`;
+      if (remoteTypingTimersRef.current[timerKey]) {
+        clearTimeout(remoteTypingTimersRef.current[timerKey]);
+        delete remoteTypingTimersRef.current[timerKey];
       }
+      setGroupTypingUsers(prev => {
+        if (!prev[gid]?.[uid]) return prev;
+        const nextGroup = { ...prev[gid] };
+        delete nextGroup[uid];
+        return { ...prev, [gid]: nextGroup };
+      });
     });
 
     return () => {
+      Object.values(remoteTypingTimersRef.current).forEach(clearTimeout);
+      remoteTypingTimersRef.current = {};
       socket.disconnect();
     };
   }, [currentUserId, playNotificationSound]);
@@ -1287,7 +1463,21 @@ const ConnectWithEmployee = () => {
     }
     if (sameId(selectedChatUserRef.current?._id, emp._id) || isSwitchingUser) return;
 
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = null;
+    }
+    if (selectedChatUserRef.current && socketRef.current) {
+      socketRef.current.emit("typing_stop", {
+        receiverId: selectedChatUserRef.current._id,
+        senderId: currentUserIdRef.current,
+      });
+    }
     if (selectedGroupRef.current && socketRef.current) {
+      socketRef.current.emit("group_typing_stop", {
+        groupId: selectedGroupRef.current._id,
+        senderId: currentUserIdRef.current,
+      });
       socketRef.current.emit("leave_group", selectedGroupRef.current._id);
     }
 
@@ -1308,11 +1498,21 @@ const ConnectWithEmployee = () => {
     setSelectedChatUser(mergedUser);
     setDirectSearchTerm("");
     setEditingMessageId(null);
+    setReplyToMsg(null);
+    setInfoTargetMsg(null);
+    setMessageInfoData(null);
+    setIsInChatSearchOpen(false);
+    setInChatSearchQuery("");
+    setInChatMatchIdx(0);
+    setSelectionAction(null);
+    setSelectedMsgIds(new Set());
+    setPinTargetMsg(null);
+    setForwardTargetMsgs([]);
+    setDeleteTargetMsgs([]);
     setDirectMsgText("");
     setAttachedFiles([]);
     setOpenMenuId(null);
     setReactionPickerMsgId(null);
-    setTypingUsers(new Set());
     setDirectMessages([]);
 
     await markMessagesAsRead(emp._id);
@@ -1333,7 +1533,21 @@ const ConnectWithEmployee = () => {
     }
     if (sameId(selectedGroupRef.current?._id, group._id) || isSwitchingUser) return;
 
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = null;
+    }
+    if (selectedChatUserRef.current && socketRef.current) {
+      socketRef.current.emit("typing_stop", {
+        receiverId: selectedChatUserRef.current._id,
+        senderId: currentUserIdRef.current,
+      });
+    }
     if (selectedGroupRef.current && socketRef.current) {
+      socketRef.current.emit("group_typing_stop", {
+        groupId: selectedGroupRef.current._id,
+        senderId: currentUserIdRef.current,
+      });
       socketRef.current.emit("leave_group", selectedGroupRef.current._id);
     }
 
@@ -1345,11 +1559,21 @@ const ConnectWithEmployee = () => {
     ));
     setDirectSearchTerm("");
     setEditingMessageId(null);
+    setReplyToMsg(null);
+    setInfoTargetMsg(null);
+    setMessageInfoData(null);
+    setIsInChatSearchOpen(false);
+    setInChatSearchQuery("");
+    setInChatMatchIdx(0);
+    setSelectionAction(null);
+    setSelectedMsgIds(new Set());
+    setPinTargetMsg(null);
+    setForwardTargetMsgs([]);
+    setDeleteTargetMsgs([]);
     setDirectMsgText("");
     setAttachedFiles([]);
     setOpenMenuId(null);
     setReactionPickerMsgId(null);
-    setGroupTypingUsers({});
     setDirectMessages([]);
 
     if (socketRef.current) {
@@ -1805,9 +2029,24 @@ const ConnectWithEmployee = () => {
     isSendingRef.current = true;
     const messageToSend = directMsgText.trim();
     const attachmentsToSend = [...attachedFiles];
+    const activeReply = editingMessageId ? null : replyToMsg;
+    const replyPayload = activeReply
+      ? {
+          messageId: activeReply._id,
+          senderName: sameId(activeReply.sender?._id ?? activeReply.sender, currentUserId)
+            ? "You"
+            : (activeReply.sender?.name || selectedChatUser?.name || "Colleague"),
+          message: activeReply.message?.trim() || "",
+          attachmentLabel:
+            !activeReply.message?.trim() && Array.isArray(activeReply.attachments) && activeReply.attachments.length > 0
+              ? getAttachmentLabel(activeReply.attachments)
+              : "",
+        }
+      : null;
 
     setDirectMsgText("");
     setAttachedFiles([]);
+    if (!editingMessageId) setReplyToMsg(null);
     setShowEmojiPicker(false);
     setSendingMessage(true);
 
@@ -1816,6 +2055,7 @@ const ConnectWithEmployee = () => {
       _id: tempId,
       message: messageToSend,
       attachments: attachmentsToSend,
+      replyTo: replyPayload,
       sender: { _id: currentUserId, name: user?.name },
       createdAt: new Date().toISOString(),
       isPending: true,
@@ -1851,13 +2091,17 @@ const ConnectWithEmployee = () => {
             receiverId: selectedChatUser._id,
             message: messageToSend,
             attachments: attachmentsToSend,
+            ...(replyPayload ? { replyTo: replyPayload } : {}),
           });
+          const normalizedData = replyPayload && !data?.replyTo ? { ...data, replyTo: replyPayload } : data;
           setDirectMessages(prev => {
-            const alreadyExists = prev.some(m => sameId(m._id, data._id));
+            const alreadyExists = prev.some(m => sameId(m._id, normalizedData._id));
             if (alreadyExists) {
-              return prev.filter(m => m._id !== tempId);
+              return prev
+                .filter(m => m._id !== tempId)
+                .map(m => (sameId(m._id, normalizedData._id) && !m.replyTo && normalizedData.replyTo ? { ...m, replyTo: normalizedData.replyTo } : m));
             }
-            return prev.map(m => m._id === tempId ? { ...data, isSending: false, isPending: false } : m);
+            return prev.map(m => m._id === tempId ? { ...normalizedData, isSending: false, isPending: false } : m);
           });
         }
       } catch (err) {
@@ -1895,13 +2139,17 @@ const ConnectWithEmployee = () => {
         const { data } = await api.post(`/api/chat/groups/${selectedGroup._id}/send`, {
           message: messageToSend,
           attachments: attachmentsToSend,
+          ...(replyPayload ? { replyTo: replyPayload } : {}),
         });
+        const normalizedData = replyPayload && !data?.replyTo ? { ...data, replyTo: replyPayload } : data;
         setDirectMessages(prev => {
-          const alreadyExists = prev.some(m => sameId(m._id, data._id));
+          const alreadyExists = prev.some(m => sameId(m._id, normalizedData._id));
           if (alreadyExists) {
-            return prev.filter(m => m._id !== tempId);
+            return prev
+              .filter(m => m._id !== tempId)
+              .map(m => (sameId(m._id, normalizedData._id) && !m.replyTo && normalizedData.replyTo ? { ...m, replyTo: normalizedData.replyTo } : m));
           }
-          return prev.map(m => m._id === tempId ? { ...data, isSending: false, isPending: false } : m);
+          return prev.map(m => m._id === tempId ? { ...normalizedData, isSending: false, isPending: false } : m);
         });
       } catch (err) {
         console.error("handleGroupSendMessage error:", err);
@@ -1916,7 +2164,7 @@ const ConnectWithEmployee = () => {
     }
   }, [
     directMsgText, attachedFiles, selectedChatUser, selectedGroup,
-    sendingMessage, editingMessageId, currentUserId, user, fetchDirectMessages
+    sendingMessage, editingMessageId, replyToMsg, currentUserId, user, fetchDirectMessages
   ]);
 
   // ── Reaction Toggle ──────────────────────────────────────────────────────
@@ -1944,24 +2192,632 @@ const ConnectWithEmployee = () => {
     }
   };
 
+  const getCopyableMessageContent = useCallback((msg) => {
+    const text = msg?.message?.trim();
+    if (text) return text;
+    if (Array.isArray(msg?.attachments) && msg.attachments.length > 0) {
+      return msg.attachments
+        .map((a) => (a.url ? `${a.fileName || "Attachment"} (${a.url})` : a.fileName || "Attachment"))
+        .join("\n");
+    }
+    return "";
+  }, []);
+
+  const writeToClipboard = useCallback(async (text) => {
+    if (!text) return false;
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  }, []);
+
+  const scrollToMessage = useCallback((msgId) => {
+    if (!msgId) return;
+    const el = document.getElementById(`msg-${msgId}`);
+    if (!el) {
+      toast("Original message is outside loaded history");
+      return;
+    }
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightedMsgId(msgId);
+    if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = setTimeout(() => {
+      setHighlightedMsgId(null);
+    }, 1600);
+  }, []);
+
+  const startReplying = useCallback((msg) => {
+    setEditingMessageId(null);
+    setReplyToMsg(msg);
+    setOpenMenuId(null);
+    setTimeout(() => messageInputRef.current?.focus(), 0);
+  }, []);
+
+  const copyMessageText = useCallback(async (msg) => {
+    setOpenMenuId(null);
+    const content = getCopyableMessageContent(msg);
+    if (!content) {
+      toast.error("Nothing to copy");
+      return;
+    }
+    try {
+      await writeToClipboard(content);
+      toast.success("Copied to clipboard");
+    } catch (err) {
+      console.error("Copy error:", err);
+      toast.error("Failed to copy message");
+    }
+  }, [getCopyableMessageContent, writeToClipboard]);
+
+  const inChatSearchMatches = useMemo(() => {
+    const q = inChatSearchQuery.trim().toLowerCase();
+    if (!isInChatSearchOpen || !q) return [];
+    return directMessages
+      .filter((m) => {
+        if (!m?._id) return false;
+        const isSys = m.isSystem || m.messageType === "system" || m.senderName === "System" || m.systemAction;
+        if (isSys || m.deletedForMe || m.deletedForEveryone) return false;
+        const textMatch = (m.message || "").toLowerCase().includes(q);
+        const attMatch = Array.isArray(m.attachments) && m.attachments.some((a) =>
+          (a.fileName || "").toLowerCase().includes(q)
+        );
+        return textMatch || attMatch;
+      })
+      .map((m) => m._id.toString());
+  }, [directMessages, isInChatSearchOpen, inChatSearchQuery]);
+
+  const openInChatSearch = useCallback(() => {
+    setIsHeaderMenuOpen(false);
+    setSelectionAction(null);
+    setSelectedMsgIds(new Set());
+    setIsInChatSearchOpen(true);
+    setInChatSearchQuery("");
+    setInChatMatchIdx(0);
+    setTimeout(() => inChatSearchInputRef.current?.focus(), 0);
+  }, []);
+
+  const closeInChatSearch = useCallback(() => {
+    setIsInChatSearchOpen(false);
+    setInChatSearchQuery("");
+    setInChatMatchIdx(0);
+  }, []);
+
+  useEffect(() => {
+    if (!isInChatSearchOpen || inChatSearchMatches.length === 0) {
+      setInChatMatchIdx(0);
+      return;
+    }
+    const lastIdx = inChatSearchMatches.length - 1;
+    setInChatMatchIdx(lastIdx);
+    scrollToMessage(inChatSearchMatches[lastIdx]);
+  }, [isInChatSearchOpen, inChatSearchMatches, scrollToMessage]);
+
+  const stepInChatSearch = useCallback((direction) => {
+    const total = inChatSearchMatches.length;
+    if (total === 0) return;
+    setInChatMatchIdx((prev) => {
+      const next = (prev + direction + total) % total;
+      scrollToMessage(inChatSearchMatches[next]);
+      return next;
+    });
+  }, [inChatSearchMatches, scrollToMessage]);
+
+  const startSelectionMode = useCallback((action, initialMsg) => {
+    setOpenMenuId(null);
+    setReactionPickerMsgId(null);
+    setSelectionAction(action);
+    setSelectedMsgIds(initialMsg?._id ? new Set([initialMsg._id.toString()]) : new Set());
+  }, []);
+
+  const cancelSelectionMode = useCallback(() => {
+    setSelectionAction(null);
+    setSelectedMsgIds(new Set());
+  }, []);
+
+  const toggleSelectMessage = useCallback((msg) => {
+    if (!msg?._id || !selectionAction) return;
+    const isSys = msg.isSystem || msg.messageType === "system" || msg.senderName === "System" || msg.systemAction;
+    if (isSys || msg.isPending || msg.isSending) return;
+    if ((selectionAction === "forward" || selectionAction === "share") && (msg.deletedForMe || msg.deletedForEveryone)) return;
+    if (selectionAction === "delete" && msg.deletedForMe) return;
+
+    const mid = msg._id.toString();
+    setSelectedMsgIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(mid)) next.delete(mid);
+      else next.add(mid);
+      return next;
+    });
+  }, [selectionAction]);
+
+  const openForwardModalFromSelection = useCallback(() => {
+    const msgs = directMessages.filter((m) => m?._id && selectedMsgIds.has(m._id.toString()));
+    if (msgs.length === 0) {
+      toast.error("Select at least one message to forward");
+      return;
+    }
+    setForwardTargetMsgs(msgs);
+    setForwardSearchTerm("");
+    setForwardingTargets(new Set());
+  }, [directMessages, selectedMsgIds]);
+
+  const toggleForwardTarget = useCallback((targetKey) => {
+    setForwardingTargets((prev) => {
+      const next = new Set(prev);
+      if (next.has(targetKey)) next.delete(targetKey);
+      else next.add(targetKey);
+      return next;
+    });
+  }, []);
+
+  const executeForwardMessage = useCallback(async () => {
+    if (forwardTargetMsgs.length === 0 || forwardingTargets.size === 0 || isForwarding) return;
+    setIsForwarding(true);
+    const targets = Array.from(forwardingTargets);
+    let sentTargets = 0;
+
+    try {
+      for (const key of targets) {
+        if (key.startsWith("dm_")) {
+          const receiverId = key.slice(3);
+          for (const sourceMsg of forwardTargetMsgs) {
+            const { data } = await api.post("/api/chat/send", {
+              receiverId,
+              message: sourceMsg.message || "",
+              attachments: Array.isArray(sourceMsg.attachments) ? sourceMsg.attachments : [],
+              isForwarded: true,
+            });
+            const normalized = data?.isForwarded ? data : { ...data, isForwarded: true };
+            if (selectedChatUser && sameId(receiverId, selectedChatUser._id)) {
+              setDirectMessages((prev) => (
+                prev.some((m) => sameId(m._id, normalized._id)) ? prev : [...prev, normalized]
+              ));
+            }
+            setChatList((prev) => {
+              const match = prev.find((u) => sameId(u._id, receiverId)) || contacts.find((u) => sameId(u._id, receiverId));
+              if (!match) return prev;
+              const filtered = prev.filter((u) => !sameId(u._id, receiverId));
+              return [{
+                ...match,
+                lastMessage: normalized.message || getAttachmentLabel(normalized.attachments || []),
+                lastMessageTime: normalized.createdAt || new Date().toISOString(),
+              }, ...filtered];
+            });
+          }
+          sentTargets += 1;
+        } else if (key.startsWith("group_")) {
+          const groupId = key.slice(6);
+          for (const sourceMsg of forwardTargetMsgs) {
+            const { data } = await api.post(`/api/chat/groups/${groupId}/send`, {
+              message: sourceMsg.message || "",
+              attachments: Array.isArray(sourceMsg.attachments) ? sourceMsg.attachments : [],
+              isForwarded: true,
+            });
+            const normalized = data?.isForwarded ? data : { ...data, isForwarded: true };
+            if (selectedGroup && sameId(groupId, selectedGroup._id)) {
+              setDirectMessages((prev) => (
+                prev.some((m) => sameId(m._id, normalized._id)) ? prev : [...prev, normalized]
+              ));
+            }
+            setGroups((prev) => prev.map((g) => (
+              sameId(g._id, groupId)
+                ? {
+                    ...g,
+                    lastMessage: {
+                      text: normalized.message || getAttachmentLabel(normalized.attachments || []),
+                      senderName: user?.name || "You",
+                      timestamp: normalized.createdAt || new Date().toISOString(),
+                    },
+                  }
+                : g
+            )));
+          }
+          sentTargets += 1;
+        }
+      }
+
+      const msgLabel = forwardTargetMsgs.length === 1 ? "Message" : `${forwardTargetMsgs.length} messages`;
+      toast.success(sentTargets === 1 ? `${msgLabel} forwarded` : `${msgLabel} forwarded to ${sentTargets} chats`);
+      setForwardTargetMsgs([]);
+      setForwardingTargets(new Set());
+      setForwardSearchTerm("");
+      setSelectionAction(null);
+      setSelectedMsgIds(new Set());
+    } catch (err) {
+      console.error("Forward message error:", err);
+      toast.error(err.response?.data?.error || "Failed to forward message");
+    } finally {
+      setIsForwarding(false);
+    }
+  }, [forwardTargetMsgs, forwardingTargets, isForwarding, selectedChatUser, selectedGroup, contacts, user]);
+
+  const togglePinMessage = useCallback(async (msg, explicitPin, duration = "7d") => {
+    setOpenMenuId(null);
+    if (!msg?._id) return;
+    const prevPinned = Boolean(msg.isPinned);
+    const nextPinned = typeof explicitPin === "boolean" ? explicitPin : !prevPinned;
+    const now = new Date();
+    const durationMs =
+      duration === "24h" ? 24 * 60 * 60 * 1000 :
+      duration === "7d" ? 7 * 24 * 60 * 60 * 1000 :
+      null;
+    const localExpiresAt = nextPinned && durationMs ? new Date(now.getTime() + durationMs).toISOString() : null;
+
+    setDirectMessages((prev) =>
+      prev.map((m) =>
+        sameId(m._id, msg._id)
+          ? {
+              ...m,
+              isPinned: nextPinned,
+              pinnedAt: nextPinned ? now.toISOString() : null,
+              pinDuration: nextPinned ? duration : null,
+              pinExpiresAt: localExpiresAt,
+              pinnedBy: nextPinned ? { userId: currentUserId, name: user?.name || "You" } : { userId: null, name: "" },
+            }
+          : m
+      )
+    );
+
+    try {
+      const { data } = await api.post(`/api/chat/messages/${msg._id}/pin`, {
+        pin: nextPinned,
+        ...(nextPinned ? { duration } : {}),
+      });
+      setDirectMessages((prev) =>
+        prev.map((m) =>
+          sameId(m._id, msg._id)
+            ? {
+                ...m,
+                isPinned: data.isPinned,
+                pinnedAt: data.pinnedAt,
+                pinDuration: data.pinDuration,
+                pinExpiresAt: data.pinExpiresAt,
+                pinnedBy: data.pinnedBy,
+              }
+            : m
+        )
+      );
+      toast.success(nextPinned ? "Message pinned" : "Message unpinned");
+    } catch (err) {
+      console.error("Pin message error:", err);
+      if (err?.response?.status === 404) {
+        toast.success(nextPinned ? "Pinned in chat view" : "Unpinned in chat view");
+        return;
+      }
+      setDirectMessages((prev) =>
+        prev.map((m) =>
+          sameId(m._id, msg._id)
+            ? {
+                ...m,
+                isPinned: prevPinned,
+                pinnedAt: msg.pinnedAt || null,
+                pinDuration: msg.pinDuration || null,
+                pinExpiresAt: msg.pinExpiresAt || null,
+                pinnedBy: msg.pinnedBy || null,
+              }
+            : m
+        )
+      );
+      toast.error(err.response?.data?.error || "Failed to update pin");
+    }
+  }, [currentUserId, user]);
+
+  const handlePinMenuClick = useCallback((msg) => {
+    setOpenMenuId(null);
+    if (!msg?._id) return;
+    if (msg.isPinned) {
+      togglePinMessage(msg, false);
+    } else {
+      setPinDuration("7d");
+      setPinTargetMsg(msg);
+    }
+  }, [togglePinMessage]);
+
+  const formatMessageInfoTime = useCallback((ts) => {
+    if (!ts) return "-";
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return "-";
+
+    const now = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(now.getDate() - 1);
+
+    const timePart = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: true }).toLowerCase();
+    if (d.toDateString() === now.toDateString()) return `Today at ${timePart}`;
+    if (d.toDateString() === yesterday.toDateString()) return `Yesterday at ${timePart}`;
+    const datePart = d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+    return `${datePart} at ${timePart}`;
+  }, []);
+
+  const buildLocalMessageInfoFallback = useCallback((msg) => {
+    const senderIdStr = (msg?.sender?._id ?? msg?.sender)?.toString();
+    if (msg?.groupId || selectedGroup) {
+      const members = Array.isArray(selectedGroup?.members) ? selectedGroup.members : [];
+      const readByRaw = Array.isArray(msg?.readBy) ? msg.readBy : [];
+      const readAtMap = new Map();
+      readByRaw.forEach((r) => {
+        const rid = r?.userId?.toString();
+        if (!rid || rid === senderIdStr) return;
+        readAtMap.set(rid, r.readAt || msg.createdAt);
+      });
+
+      const readBy = [];
+      const deliveredTo = [];
+      const seen = new Set();
+
+      members.forEach((m) => {
+        const uid = (m.user?._id ?? m.userId)?.toString();
+        const rawUid = m.userId?.toString();
+        if (!uid || uid === senderIdStr || rawUid === senderIdStr || seen.has(uid)) return;
+        seen.add(uid);
+
+        const matchedRead = readAtMap.get(uid) || (rawUid ? readAtMap.get(rawUid) : null);
+        const profile = {
+          userId: uid,
+          name: m.user?.name || "Member",
+          employeeId: m.user?.employeeId || "",
+          department: m.user?.department || "",
+          positionName: m.user?.positionName || "",
+          profileImageUrl: m.user?.profileImageUrl || null,
+        };
+        if (matchedRead) {
+          readBy.push({ ...profile, readAt: matchedRead });
+        } else {
+          deliveredTo.push({ ...profile, deliveredAt: msg.createdAt });
+        }
+      });
+
+      readBy.sort((a, b) => new Date(b.readAt) - new Date(a.readAt));
+      deliveredTo.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+
+      return {
+        isGroup: true,
+        messageId: msg._id,
+        createdAt: msg.createdAt,
+        readBy,
+        deliveredTo,
+      };
+    }
+
+    return {
+      isGroup: false,
+      messageId: msg._id,
+      createdAt: msg.createdAt,
+      isRead: Boolean(msg.isRead),
+      readAt: msg.readAt || null,
+      deliveredAt: msg.createdAt,
+    };
+  }, [selectedGroup]);
+
+  const openMessageInfo = useCallback(async (msg) => {
+    setOpenMenuId(null);
+    if (!msg?._id) return;
+
+    setInfoTargetMsg(msg);
+    setMessageInfoData(buildLocalMessageInfoFallback(msg));
+    setIsLoadingMessageInfo(true);
+
+    try {
+      const { data } = await api.get(`/api/chat/messages/${msg._id}/info`);
+      if (data && typeof data === "object") {
+        setMessageInfoData(data);
+      }
+    } catch (err) {
+      if (err?.response?.status !== 404) {
+        console.error("Message info error:", err);
+      }
+    } finally {
+      setIsLoadingMessageInfo(false);
+    }
+  }, [buildLocalMessageInfoFallback]);
+
+  const executeShareSelectedMessages = useCallback(async () => {
+    if (isSharingMessages) return;
+    const msgs = directMessages.filter((m) => m?._id && selectedMsgIds.has(m._id.toString()));
+    if (msgs.length === 0) {
+      toast.error("Select at least one message to share");
+      return;
+    }
+
+    const textParts = msgs
+      .map((m) => m.message?.trim())
+      .filter(Boolean);
+    const cleanText = textParts.join("\n\n");
+
+    const attachmentEntries = msgs.flatMap((m) =>
+      Array.isArray(m.attachments) ? m.attachments.filter((a) => a?.url) : []
+    );
+
+    if (!cleanText && attachmentEntries.length === 0) {
+      toast.error("Nothing to share");
+      return;
+    }
+
+    const EXT_TO_MIME = {
+      pdf: "application/pdf",
+      png: "image/png",
+      jpg: "image/jpeg",
+      jpeg: "image/jpeg",
+      webp: "image/webp",
+      gif: "image/gif",
+      mp4: "video/mp4",
+      webm: "audio/webm",
+      weba: "audio/webm",
+      mp3: "audio/mpeg",
+      wav: "audio/wav",
+      ogg: "audio/ogg",
+      m4a: "audio/mp4",
+      txt: "text/plain",
+      csv: "text/csv",
+      rtf: "application/rtf",
+      json: "application/json",
+      doc: "application/msword",
+      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      xls: "application/vnd.ms-excel",
+      xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      ppt: "application/vnd.ms-powerpoint",
+      pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    };
+
+    const resolveShareMimeType = (att, blobType) => {
+      if (blobType && blobType !== "application/octet-stream") return blobType;
+      const nameOrUrl = att.fileName || att.url || "";
+      const ext = nameOrUrl.split("?")[0].split(".").pop()?.toLowerCase();
+      return (ext && EXT_TO_MIME[ext]) || "application/octet-stream";
+    };
+
+    setIsSharingMessages(true);
+    try {
+      // 1) Try sharing real File objects via Web Share API when attachments exist
+      if (
+        attachmentEntries.length > 0 &&
+        typeof navigator !== "undefined" &&
+        typeof navigator.share === "function" &&
+        typeof navigator.canShare === "function"
+      ) {
+        try {
+          const downloadedFiles = await Promise.all(
+            attachmentEntries.map(async (att, idx) => {
+              const fileName = att.fileName || `attachment_${idx + 1}`;
+              const response = await api.get("/api/chat/download", {
+                params: { url: att.url, fileName },
+                responseType: "blob",
+              });
+              const mimeType = resolveShareMimeType(att, response.data?.type);
+              return new File([response.data], fileName, { type: mimeType });
+            })
+          );
+
+          if (downloadedFiles.length > 0 && navigator.canShare({ files: downloadedFiles })) {
+            await navigator.share({
+              files: downloadedFiles,
+              ...(cleanText ? { text: cleanText } : {}),
+            });
+            setSelectionAction(null);
+            setSelectedMsgIds(new Set());
+            return;
+          }
+        } catch (fileShareErr) {
+          if (fileShareErr?.name === "AbortError") return;
+          // Fall through cleanly to URL/text sharing if file sharing isn't supported for this type
+        }
+      }
+
+      // 2) Text-only share or fallback when file sharing isn't supported by the browser
+      const fallbackUrlLines = attachmentEntries.map((a) =>
+        a.fileName ? `${a.fileName}: ${a.url}` : a.url
+      );
+      const fallbackClipboardText = [cleanText, ...fallbackUrlLines].filter(Boolean).join("\n\n");
+
+      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        try {
+          if (cleanText && attachmentEntries.length === 0) {
+            await navigator.share({ text: cleanText });
+          } else if (attachmentEntries.length === 1) {
+            await navigator.share({
+              ...(cleanText ? { text: cleanText } : {}),
+              url: attachmentEntries[0].url,
+            });
+          } else {
+            await navigator.share({ text: fallbackClipboardText });
+          }
+          setSelectionAction(null);
+          setSelectedMsgIds(new Set());
+          return;
+        } catch (err) {
+          if (err?.name === "AbortError") return;
+        }
+      }
+
+      await writeToClipboard(fallbackClipboardText);
+      toast.success(
+        msgs.length === 1
+          ? "Copied to clipboard to share"
+          : `Copied ${msgs.length} messages to share`
+      );
+      setSelectionAction(null);
+      setSelectedMsgIds(new Set());
+    } catch (err) {
+      console.error("Share messages error:", err);
+      toast.error("Failed to share messages");
+    } finally {
+      setIsSharingMessages(false);
+    }
+  }, [isSharingMessages, directMessages, selectedMsgIds, writeToClipboard]);
+
+  const latestPinnedMessage = useMemo(() => {
+    const nowMs = Date.now();
+    const pinned = directMessages.filter((m) => {
+      if (!m.isPinned || m.deletedForMe || m.deletedForEveryone) return false;
+      if (m.pinExpiresAt && new Date(m.pinExpiresAt).getTime() <= nowMs) return false;
+      return true;
+    });
+    if (pinned.length === 0) return null;
+    return pinned.reduce((latest, cur) => {
+      const latestTs = latest.pinnedAt ? new Date(latest.pinnedAt).getTime() : 0;
+      const curTs = cur.pinnedAt ? new Date(cur.pinnedAt).getTime() : 0;
+      return curTs >= latestTs ? cur : latest;
+    }, pinned[0]);
+  }, [directMessages]);
+
+  const renderSearchHighlightedText = useCallback((text) => {
+    const q = inChatSearchQuery.trim();
+    if (!isInChatSearchOpen || !q || !text) return text;
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(`(${escaped})`, "gi");
+    const parts = text.split(regex);
+    return parts.map((part, idx) => (
+      part.toLowerCase() === q.toLowerCase() ? (
+        <mark key={idx} className="bg-amber-200/90 text-slate-900 rounded px-0.5 font-semibold">
+          {part}
+        </mark>
+      ) : (
+        <React.Fragment key={idx}>{part}</React.Fragment>
+      )
+    ));
+  }, [isInChatSearchOpen, inChatSearchQuery]);
+
   const startEditing = useCallback((msg) => {
+    setReplyToMsg(null);
     setEditingMessageId(msg._id);
     setDirectMsgText(msg.message);
     setOpenMenuId(null);
+    setTimeout(() => messageInputRef.current?.focus(), 0);
   }, []);
 
-  const confirmDeleteMessage = useCallback((msg) => {
-    setDeleteTargetMsg(msg);
-    setOpenMenuId(null);
-  }, []);
+  const openDeleteModalFromSelection = useCallback(() => {
+    const msgs = directMessages.filter((m) => m?._id && selectedMsgIds.has(m._id.toString()));
+    if (msgs.length === 0) {
+      toast.error("Select at least one message to delete");
+      return;
+    }
+    setDeleteTargetMsgs(msgs);
+  }, [directMessages, selectedMsgIds]);
 
-  const executeDeleteMessage = useCallback(async (msgId, deleteType = "for_everyone") => {
-    setDeleteTargetMsg(null);
+  const executeDeleteMessages = useCallback(async (msgIds, deleteType = "for_everyone") => {
+    const idsList = (Array.isArray(msgIds) ? msgIds : [msgIds]).filter(Boolean).map((id) => id.toString());
+    if (idsList.length === 0) return;
+    const idSet = new Set(idsList);
+
+    setDeleteTargetMsgs([]);
+    setSelectionAction(null);
+    setSelectedMsgIds(new Set());
+    setReplyToMsg((prev) => (prev && idSet.has(prev._id?.toString()) ? null : prev));
 
     // Optimistic UI update
     setDirectMessages((prev) =>
       prev.map((m) => {
-        if (!sameId(m._id, msgId)) return m;
+        if (!idSet.has(m._id?.toString())) return m;
         if (deleteType === "for_me") {
           return {
             ...m,
@@ -1969,6 +2825,7 @@ const ConnectWithEmployee = () => {
             message: "Deleted for you",
             attachments: [],
             reactions: [],
+            isPinned: false,
           };
         }
         return {
@@ -1978,17 +2835,27 @@ const ConnectWithEmployee = () => {
           message: "Deleted for everyone",
           attachments: [],
           reactions: [],
+          isPinned: false,
         };
       })
     );
 
     try {
-      try {
-        await api.delete(`/api/chat/${msgId}?deleteType=${deleteType}`);
-      } catch (delErr) {
-        await api.post(`/api/chat/${msgId}/delete`, { deleteType });
-      }
-      toast.success(deleteType === "for_me" ? "Deleted for you" : "Deleted for everyone");
+      await Promise.all(
+        idsList.map(async (id) => {
+          try {
+            await api.delete(`/api/chat/${id}?deleteType=${deleteType}`);
+          } catch {
+            await api.post(`/api/chat/${id}/delete`, { deleteType });
+          }
+        })
+      );
+      const countText = idsList.length === 1 ? "Message" : `${idsList.length} messages`;
+      toast.success(
+        deleteType === "for_me"
+          ? `${countText} deleted for you`
+          : `${countText} deleted for everyone`
+      );
     } catch (err) {
       console.error("Delete message error:", err);
       toast.error(err.response?.data?.error || "Failed to delete message");
@@ -2099,6 +2966,30 @@ const ConnectWithEmployee = () => {
     );
   }, [groups, directSearchTerm]);
 
+  const activeGroupTypingUsers = useMemo(() => {
+    const gid = selectedGroup?._id?.toString();
+    return gid ? (groupTypingUsers[gid] || {}) : {};
+  }, [groupTypingUsers, selectedGroup]);
+
+  const isActiveChatTyping = useMemo(() => {
+    if (selectedChatUser) {
+      return typingUsers.has(selectedChatUser._id?.toString());
+    }
+    if (selectedGroup) {
+      return Object.keys(activeGroupTypingUsers).length > 0;
+    }
+    return false;
+  }, [selectedChatUser, selectedGroup, typingUsers, activeGroupTypingUsers]);
+
+  useEffect(() => {
+    if (!isActiveChatTyping || !chatContainerRef.current) return;
+    const el = chatContainerRef.current;
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (distFromBottom < 140) {
+      setTimeout(() => directChatEndRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+    }
+  }, [isActiveChatTyping]);
+
   // ── Filtered Modal Contacts for New Group ────────────────────────────────
   const modalContacts = useMemo(() => {
     const term = groupSearchTerm.toLowerCase();
@@ -2144,12 +3035,12 @@ const ConnectWithEmployee = () => {
         <div className="p-4 bg-white border-b border-slate-100 text-slate-900 flex-shrink-0">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-emerald-50 border border-emerald-100 rounded-xl flex items-center justify-center">
-                <FaComments className="text-emerald-700" size={18} />
+              <div className="w-10 h-10 bg-[#E2E8F0] border border-slate-300/70 rounded-xl flex items-center justify-center">
+                <FaComments className="text-[#334155]" size={18} />
               </div>
               <div>
                 <h2 className="font-black text-lg tracking-tight text-slate-900">ChatHub</h2>
-                <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest flex items-center gap-1.5">
+                <p className="text-[10px] font-bold text-[#334155] uppercase tracking-widest flex items-center gap-1.5">
                   <span className={`inline-block w-2 h-2 rounded-full ${socketConnected ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
                   {socketConnected ? "Connected" : "Syncing"}
                 </p>
@@ -2160,7 +3051,7 @@ const ConnectWithEmployee = () => {
             {chatMode === "groups" && (
               <button
                 onClick={() => setIsGroupModalOpen(true)}
-                className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 p-2 rounded-xl transition-all flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+                className="bg-[#E2E8F0]/80 hover:bg-[#E2E8F0] text-[#334155] border border-slate-300 p-2 rounded-xl transition-all flex items-center gap-1.5 text-xs font-bold cursor-pointer"
                 title="Create New Group"
               >
                 <FaPlus size={12} />
@@ -2174,7 +3065,7 @@ const ConnectWithEmployee = () => {
             <button
               onClick={() => setChatMode("direct")}
               className={`py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                chatMode === "direct" ? "bg-white text-emerald-700 shadow-xs font-black" : "text-slate-500 hover:text-slate-800"
+                chatMode === "direct" ? "bg-white text-[#334155] shadow-xs font-black" : "text-slate-500 hover:text-slate-800"
               }`}
             >
               <FaComments size={13} />
@@ -2188,7 +3079,7 @@ const ConnectWithEmployee = () => {
             <button
               onClick={() => setChatMode("groups")}
               className={`py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                chatMode === "groups" ? "bg-white text-emerald-700 shadow-xs font-black" : "text-slate-500 hover:text-slate-800"
+                chatMode === "groups" ? "bg-white text-[#334155] shadow-xs font-black" : "text-slate-500 hover:text-slate-800"
               }`}
             >
               <FaUserFriends size={13} />
@@ -2203,9 +3094,9 @@ const ConnectWithEmployee = () => {
 
           {/* Search bar */}
           <div className="relative group mb-2">
-            <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-emerald-600 transition-colors" size={13} />
+            <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-[#334155] transition-colors" size={13} />
             <input
-              className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none placeholder:text-slate-400 text-slate-800 focus:bg-white focus:border-emerald-400 focus:ring-1 focus:ring-emerald-200 transition-all"
+              className="w-full pl-9 pr-4 py-2 bg-[#F8FAFC] border border-slate-200 rounded-xl text-xs outline-none placeholder:text-slate-400 text-slate-800 focus:bg-white focus:border-[#334155] focus:ring-1 focus:ring-slate-200 transition-all"
               placeholder={chatMode === "direct" ? "Search colleagues..." : "Search teams & groups..."}
               value={directSearchTerm}
               onChange={e => setDirectSearchTerm(e.target.value)}
@@ -2223,7 +3114,7 @@ const ConnectWithEmployee = () => {
               <button
                 onClick={() => setActiveTab("all")}
                 className={`py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${
-                  activeTab === "all" ? "bg-emerald-100/80 text-emerald-800 shadow-2xs font-extrabold" : "text-slate-500 hover:text-slate-800"
+                  activeTab === "all" ? "bg-[#E2E8F0] text-[#334155] shadow-2xs font-extrabold" : "text-slate-500 hover:text-slate-800"
                 }`}
               >
                 All
@@ -2231,7 +3122,7 @@ const ConnectWithEmployee = () => {
               <button
                 onClick={() => setActiveTab("management")}
                 className={`py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${
-                  activeTab === "management" ? "bg-emerald-100/80 text-emerald-800 shadow-2xs font-extrabold" : "text-slate-500 hover:text-slate-800"
+                  activeTab === "management" ? "bg-[#E2E8F0] text-[#334155] shadow-2xs font-extrabold" : "text-slate-500 hover:text-slate-800"
                 }`}
               >
                 Manager/Admin
@@ -2239,7 +3130,7 @@ const ConnectWithEmployee = () => {
               <button
                 onClick={() => setActiveTab("colleagues")}
                 className={`py-1 text-[11px] font-bold rounded-lg transition-all cursor-pointer ${
-                  activeTab === "colleagues" ? "bg-emerald-100/80 text-emerald-800 shadow-2xs font-extrabold" : "text-slate-500 hover:text-slate-800"
+                  activeTab === "colleagues" ? "bg-[#E2E8F0] text-[#334155] shadow-2xs font-extrabold" : "text-slate-500 hover:text-slate-800"
                 }`}
               >
                 Employees
@@ -2279,7 +3170,7 @@ const ConnectWithEmployee = () => {
                       onClick={() => handleUserSwitch(emp)}
                       className={`flex items-center gap-3 px-3 py-2.5 rounded-2xl cursor-pointer mb-1.5 transition-all duration-200 ${
                         isActive
-                          ? "bg-[#ECFDF5] border border-emerald-200/90 text-slate-900 shadow-2xs"
+                          ? "bg-[#E2E8F0]/80 border border-[#334155]/35 text-slate-900 shadow-2xs"
                           : "hover:bg-slate-50 border border-transparent hover:border-slate-100"
                       } ${isSwitchingUser ? "pointer-events-none opacity-70" : ""}`}
                     >
@@ -2288,8 +3179,8 @@ const ConnectWithEmployee = () => {
                         <div
                           className={`w-11 h-11 rounded-2xl flex items-center justify-center font-black text-sm overflow-hidden ${
                             isActive
-                              ? "bg-emerald-200/80 border border-emerald-300 text-emerald-900"
-                              : "bg-[#E8F5E9] text-[#1E5E3A] border border-emerald-200/60"
+                              ? "bg-[#334155]/15 border border-[#334155]/35 text-[#334155]"
+                              : "bg-[#E2E8F0] text-[#334155] border border-slate-300/70"
                           }`}
                         >
                           {getAvatarImage(emp) ? (
@@ -2327,22 +3218,26 @@ const ConnectWithEmployee = () => {
                       <div className="flex-1 overflow-hidden min-w-0">
                         <div className="flex justify-between items-center mb-0.5">
                           <div className="flex items-center gap-1.5 truncate">
-                            <p className={`text-sm font-bold truncate ${isActive ? "text-emerald-950 font-black" : "text-slate-800"}`}>
+                            <p className={`text-sm font-bold truncate ${isActive ? "text-slate-900 font-black" : "text-slate-800"}`}>
                               {emp.name}
                             </p>
                           </div>
-                          <span className={`text-[10px] font-medium flex-shrink-0 ml-1 ${isActive ? "text-emerald-700 font-bold" : "text-slate-400"}`}>
+                          <span className={`text-[10px] font-medium flex-shrink-0 ml-1 ${isActive ? "text-[#334155] font-bold" : "text-slate-400"}`}>
                             {emp.lastMessageTime ? formatTimeWithAmPm(emp.lastMessageTime) : ""}
                           </span>
                         </div>
-                        <p className={`text-xs truncate font-medium ${isActive ? "text-emerald-800/80" : "text-slate-500"}`}>
-                          {emp.lastMessage || getEmployeeRole(emp) || emp.department || emp.employeeId || "Start connecting"}
+                        <p className={`text-xs truncate font-medium ${isActive ? "text-[#334155]/85" : "text-slate-500"}`}>
+                          {typingUsers.has(emp._id?.toString()) ? (
+                            <span className="text-[#334155] font-bold italic animate-pulse">typing...</span>
+                          ) : (
+                            emp.lastMessage || getEmployeeRole(emp) || emp.department || emp.employeeId || "Start connecting"
+                          )}
                         </p>
                       </div>
 
                       {/* Unread Pill */}
                       {(emp.unreadCount || 0) > 0 && !isActive && (
-                        <span className="bg-emerald-500 text-white text-xs font-black px-2 py-0.5 rounded-full flex-shrink-0 shadow-sm">
+                        <span className="bg-[#334155] text-white text-xs font-black px-2 py-0.5 rounded-full flex-shrink-0 shadow-sm">
                           {emp.unreadCount > 9 ? "9+" : emp.unreadCount}
                         </span>
                       )}
@@ -2355,7 +3250,7 @@ const ConnectWithEmployee = () => {
               <div className="space-y-1.5">
                 <button
                   onClick={() => setIsGroupModalOpen(true)}
-                  className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 rounded-2xl font-bold text-xs transition-all shadow-xs mb-3"
+                  className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-[#F8FAFC] hover:bg-[#E2E8F0] text-[#334155] border border-slate-300/80 rounded-2xl font-bold text-xs transition-all shadow-xs mb-3"
                 >
                   <FaPlus size={12} />
                   <span>Create New Team / Group</span>
@@ -2376,7 +3271,7 @@ const ConnectWithEmployee = () => {
                         onClick={() => handleGroupSwitch(grp)}
                         className={`flex items-center gap-3 px-3 py-2.5 rounded-2xl cursor-pointer mb-1.5 transition-all duration-200 ${
                           isActive
-                            ? "bg-[#ECFDF5] border border-emerald-200/90 text-slate-900 shadow-2xs"
+                            ? "bg-[#E2E8F0]/80 border border-[#334155]/35 text-slate-900 shadow-2xs"
                             : "hover:bg-slate-50 border border-transparent hover:border-slate-100"
                         } ${isSwitchingUser ? "pointer-events-none opacity-70" : ""}`}
                       >
@@ -2384,8 +3279,8 @@ const ConnectWithEmployee = () => {
                         <div
                           className={`w-11 h-11 rounded-2xl flex items-center justify-center font-black text-sm flex-shrink-0 ${
                             isActive
-                              ? "bg-emerald-200/80 border border-emerald-300 text-emerald-900"
-                              : "bg-[#E8F5E9] text-[#1E5E3A] border border-emerald-200/60"
+                              ? "bg-[#334155]/15 border border-[#334155]/35 text-[#334155]"
+                              : "bg-[#E2E8F0] text-[#334155] border border-slate-300/70"
                           }`}
                         >
                           {getInitials(grp?.name, "G")}
@@ -2395,19 +3290,27 @@ const ConnectWithEmployee = () => {
                         <div className="flex-1 overflow-hidden min-w-0">
                           <div className="flex justify-between items-center mb-0.5">
                             <div className="flex items-center gap-1.5 truncate">
-                              <p className={`text-sm font-bold truncate ${isActive ? "text-emerald-950 font-black" : "text-slate-800"}`}>
+                              <p className={`text-sm font-bold truncate ${isActive ? "text-slate-900 font-black" : "text-slate-800"}`}>
                                 {grp.name}
                               </p>
-                              <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full uppercase bg-emerald-100 text-emerald-800">
+                              <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full uppercase bg-[#E2E8F0] text-[#334155]">
                                 Group
                               </span>
                             </div>
-                            <span className={`text-[10px] font-medium flex-shrink-0 ml-1 ${isActive ? "text-emerald-700 font-bold" : "text-slate-400"}`}>
+                            <span className={`text-[10px] font-medium flex-shrink-0 ml-1 ${isActive ? "text-[#334155] font-bold" : "text-slate-400"}`}>
                               {grp.lastMessage?.timestamp ? formatTimeWithAmPm(grp.lastMessage.timestamp) : ""}
                             </span>
                           </div>
-                          <p className={`text-xs truncate font-medium ${isActive ? "text-emerald-800/80" : "text-slate-500"}`}>
+                          <p className={`text-xs truncate font-medium ${isActive ? "text-[#334155]/85" : "text-slate-500"}`}>
                             {(() => {
+                              const grpTypers = Object.values(groupTypingUsers[grp._id?.toString()] || {});
+                              if (grpTypers.length > 0) {
+                                return (
+                                  <span className="text-[#334155] font-bold italic animate-pulse">
+                                    {grpTypers.join(", ")} {grpTypers.length === 1 ? "is" : "are"} typing...
+                                  </span>
+                                );
+                              }
                               if (!grp.lastMessage?.text) return `${grp.members?.length || 0} members`;
                               const isSystemMsg = grp.lastMessage.senderName === "System" || grp.lastMessage.isSystem || grp.lastMessage.systemAction;
                               if (isSystemMsg) {
@@ -2421,7 +3324,7 @@ const ConnectWithEmployee = () => {
 
                         {/* Unread Pill */}
                         {(grp.unreadCount || 0) > 0 && !isActive && (
-                          <span className="bg-emerald-500 text-white text-xs font-black px-2 py-0.5 rounded-full flex-shrink-0 shadow-sm">
+                          <span className="bg-[#334155] text-white text-xs font-black px-2 py-0.5 rounded-full flex-shrink-0 shadow-sm">
                             {grp.unreadCount > 9 ? "9+" : grp.unreadCount}
                           </span>
                         )}
@@ -2436,7 +3339,7 @@ const ConnectWithEmployee = () => {
       </div>
 
       {/* ── CHAT AREA ───────────────────────────────────────────────────── */}
-      <div className={`${!isSidebarOpen ? "flex w-full" : "hidden md:flex flex-1"} flex-col h-full bg-[#F9FCF9] relative overflow-hidden`}>
+      <div className={`${!isSidebarOpen ? "flex w-full" : "hidden md:flex flex-1"} flex-col h-full bg-[#F8FAFC] relative overflow-hidden`}>
         {selectedChatUser || selectedGroup ? (
           <>
             {/* Chat Top Header */}
@@ -2451,9 +3354,9 @@ const ConnectWithEmployee = () => {
                 </button>
 
                 {selectedChatUser ? (
-                  // 1-on-1 Header Avatar
+                  // 1-on-1 Header Avatar (no redundant green badge; Online / Last Seen shown next to name)
                   <div className="relative flex-shrink-0">
-                    <div className="w-10 h-10 md:w-11 md:h-11 bg-emerald-100 text-emerald-800 border border-emerald-200/70 flex items-center justify-center rounded-2xl font-black text-base overflow-hidden">
+                    <div className="w-10 h-10 md:w-11 md:h-11 bg-[#E2E8F0] text-[#334155] border border-slate-300/70 flex items-center justify-center rounded-2xl font-black text-base overflow-hidden">
                       {getAvatarImage(selectedChatUser) ? (
                         <img
                           src={getAvatarImage(selectedChatUser)}
@@ -2471,13 +3374,10 @@ const ConnectWithEmployee = () => {
                         {getInitials(selectedChatUser)}
                       </span>
                     </div>
-                    {onlineUserIds.has(selectedChatUser._id?.toString()) && (
-                      <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full ring-1 ring-emerald-400" />
-                    )}
                   </div>
                 ) : (
                   // Group Header Avatar
-                  <div className="w-10 h-10 md:w-11 md:h-11 bg-gradient-to-br from-emerald-600 to-teal-700 text-white flex items-center justify-center rounded-2xl font-black text-base shadow-sm flex-shrink-0">
+                  <div className="w-10 h-10 md:w-11 md:h-11 bg-gradient-to-br from-[#334155] to-slate-800 text-white flex items-center justify-center rounded-2xl font-black text-base shadow-sm flex-shrink-0">
                     {getInitials(selectedGroup?.name, "G")}
                   </div>
                 )}
@@ -2488,7 +3388,7 @@ const ConnectWithEmployee = () => {
                       {selectedChatUser ? selectedChatUser.name : selectedGroup?.name}
                     </h3>
                     {selectedGroup && (
-                      <span className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase bg-indigo-100 text-indigo-700">
+                      <span className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase bg-[#E2E8F0] text-[#334155]">
                         {selectedGroup.members?.length || 0} members
                       </span>
                     )}
@@ -2498,9 +3398,9 @@ const ConnectWithEmployee = () => {
                   <div className="flex items-center gap-2">
                     {selectedChatUser ? (
                       typingUsers.has(selectedChatUser._id?.toString()) ? (
-                        <span className="text-xs text-emerald-700 font-bold tracking-wide animate-pulse">typing...</span>
+                        <span className="text-xs text-[#334155] font-bold italic tracking-wide animate-pulse">typing...</span>
                       ) : onlineUserIds.has(selectedChatUser._id?.toString()) ? (
-                        <span className="text-xs font-bold text-emerald-600 flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-[#334155] flex items-center gap-1.5">
                           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                           Online
                         </span>
@@ -2510,9 +3410,9 @@ const ConnectWithEmployee = () => {
                         </span>
                       )
                     ) : (
-                      Object.keys(groupTypingUsers).length > 0 ? (
-                        <span className="text-xs text-indigo-600 font-bold tracking-wide animate-pulse">
-                          {Object.values(groupTypingUsers).join(", ")} {Object.keys(groupTypingUsers).length === 1 ? "is" : "are"} typing...
+                      Object.keys(activeGroupTypingUsers).length > 0 ? (
+                        <span className="text-xs text-[#334155] font-bold italic tracking-wide animate-pulse">
+                          {Object.values(activeGroupTypingUsers).join(", ")} {Object.keys(activeGroupTypingUsers).length === 1 ? "is" : "are"} typing...
                         </span>
                       ) : (
                         <span className="text-xs font-medium text-slate-500 truncate">
@@ -2530,7 +3430,7 @@ const ConnectWithEmployee = () => {
                   onClick={() => setIsHeaderMenuOpen(prev => !prev)}
                   className={`p-2 rounded-xl transition-all ${
                     isHeaderMenuOpen
-                      ? "text-indigo-600 bg-indigo-50"
+                      ? "text-[#334155] bg-[#E2E8F0]"
                       : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
                   }`}
                   title="Options"
@@ -2549,7 +3449,7 @@ const ConnectWithEmployee = () => {
                           }}
                           className="w-full text-left px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
                         >
-                          <FaUserFriends className="text-indigo-600" size={14} />
+                          <FaUserFriends className="text-[#334155]" size={14} />
                           <span>Group Info & Members</span>
                         </button>
                         <button
@@ -2561,8 +3461,15 @@ const ConnectWithEmployee = () => {
                           }}
                           className="w-full text-left px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
                         >
-                          <FaUserPlus className="text-emerald-600" size={14} />
+                          <FaUserPlus className="text-[#334155]" size={14} />
                           <span>Add Member</span>
+                        </button>
+                        <button
+                          onClick={openInChatSearch}
+                          className="w-full text-left px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors border-t border-slate-100"
+                        >
+                          <FaSearch className="text-[#334155]" size={13} />
+                          <span>Search</span>
                         </button>
                         <button
                           onClick={() => {
@@ -2611,6 +3518,13 @@ const ConnectWithEmployee = () => {
                           <span>View Contact Info</span>
                         </button>
                         <button
+                          onClick={openInChatSearch}
+                          className="w-full text-left px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors border-t border-slate-100"
+                        >
+                          <FaSearch className="text-[#334155]" size={13} />
+                          <span>Search</span>
+                        </button>
+                        <button
                           onClick={() => {
                             setIsHeaderMenuOpen(false);
                             handleClearDirectChat();
@@ -2627,19 +3541,112 @@ const ConnectWithEmployee = () => {
               </div>
             </header>
 
+            {/* In-Chat Search Bar */}
+            {isInChatSearchOpen && (
+              <div className="px-4 md:px-6 py-2.5 bg-white border-b border-slate-200/90 flex items-center gap-2.5 flex-shrink-0 animate-slide-up">
+                <div className="relative flex-1 flex items-center">
+                  <FaSearch className="absolute left-3 text-slate-400" size={12} />
+                  <input
+                    ref={inChatSearchInputRef}
+                    type="text"
+                    value={inChatSearchQuery}
+                    onChange={(e) => setInChatSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        stepInChatSearch(e.shiftKey ? 1 : -1);
+                      } else if (e.key === "Escape") {
+                        closeInChatSearch();
+                      }
+                    }}
+                    placeholder="Search messages in this chat..."
+                    className="w-full pl-8 pr-20 py-1.5 bg-[#F8FAFC] border border-slate-200 rounded-xl text-xs text-slate-800 outline-none focus:border-[#334155]"
+                  />
+                  {inChatSearchQuery.trim() && (
+                    <span className="absolute right-3 text-[11px] font-semibold text-slate-500">
+                      {inChatSearchMatches.length > 0
+                        ? `${inChatMatchIdx + 1} of ${inChatSearchMatches.length}`
+                        : "0 results"}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => stepInChatSearch(-1)}
+                    disabled={inChatSearchMatches.length === 0}
+                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#334155] disabled:opacity-35 cursor-pointer"
+                    title="Previous (older) match"
+                  >
+                    <FaChevronUp size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stepInChatSearch(1)}
+                    disabled={inChatSearchMatches.length === 0}
+                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#334155] disabled:opacity-35 cursor-pointer"
+                    title="Next (newer) match"
+                  >
+                    <FaChevronDown size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closeInChatSearch}
+                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+                    title="Close search"
+                  >
+                    <FaTimes size={13} />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Pinned Message Banner */}
+            {latestPinnedMessage && (
+              <div
+                onClick={() => scrollToMessage(latestPinnedMessage._id)}
+                className="px-4 md:px-6 py-2 bg-[#E2E8F0]/75 border-b border-slate-200/90 flex items-center justify-between gap-3 cursor-pointer hover:bg-[#E2E8F0] transition-colors flex-shrink-0"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-6 h-6 rounded-lg bg-[#334155] text-white flex items-center justify-center flex-shrink-0">
+                    <FaThumbtack size={10} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#334155]">
+                      Pinned message
+                    </p>
+                    <p className="text-xs text-slate-700 truncate">
+                      {latestPinnedMessage.message?.trim() || getAttachmentLabel(latestPinnedMessage.attachments || []) || "Attachment"}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    togglePinMessage(latestPinnedMessage);
+                  }}
+                  className="text-[11px] font-bold text-[#334155] hover:text-slate-900 px-2.5 py-1 rounded-lg hover:bg-white/80 transition-colors flex-shrink-0 cursor-pointer"
+                  title="Unpin message"
+                >
+                  Unpin
+                </button>
+              </div>
+            )}
+
             {/* Chat Messages Body */}
             <div ref={chatContainerRef} className="flex-1 overflow-y-auto chat-bubbles-wallpaper custom-scrollbar p-3 md:p-6" style={{ minHeight: 0 }}>
               {isSwitchingUser || isChatLoading ? (
                 <div className="flex flex-col items-center justify-center h-full gap-3">
-                  <div className="w-10 h-10 border-4 border-emerald-200 border-t-[#1E5E3A] rounded-full animate-spin" />
+                  <div className="w-10 h-10 border-4 border-slate-200 border-t-[#334155] rounded-full animate-spin" />
                   <p className="text-xs font-black text-slate-400 uppercase tracking-widest">
                     {isSwitchingUser ? "Loading chat..." : "Syncing history"}
                   </p>
                 </div>
-              ) : directMessages.length === 0 ? (
+              ) : directMessages.length === 0 && !isActiveChatTyping ? (
                 <div className="flex flex-col items-center justify-center h-full text-slate-400 p-8 text-center">
-                  <div className="w-16 h-16 bg-white rounded-3xl flex items-center justify-center mb-4 shadow-sm border border-emerald-100">
-                    <FaComments className="text-emerald-600" size={26} />
+                  <div className="w-16 h-16 bg-white rounded-3xl flex items-center justify-center mb-4 shadow-sm border border-slate-200">
+                    <FaComments className="text-[#334155]" size={26} />
                   </div>
                   <h3 className="text-base font-black text-slate-800 mb-1">
                     {selectedChatUser ? "Direct Conversation" : `Welcome to ${selectedGroup?.name}`}
@@ -2656,7 +3663,7 @@ const ConnectWithEmployee = () => {
                     <div key={date} className="space-y-3">
                       {/* Date Divider */}
                       <div className="flex justify-center py-2">
-                        <span className="bg-emerald-100/70 text-emerald-800 text-[10px] font-black px-3.5 py-1 rounded-full uppercase tracking-wider shadow-xs border border-emerald-200/50">
+                        <span className="bg-[#E2E8F0]/80 text-[#334155] text-[10px] font-black px-3.5 py-1 rounded-full uppercase tracking-wider shadow-xs border border-slate-300/60">
                           {date}
                         </span>
                       </div>
@@ -2664,6 +3671,7 @@ const ConnectWithEmployee = () => {
                       {msgs.map((msg, index) => {
                         const isMe = sameId(msg.sender?._id ?? msg.sender, currentUserId);
                         const isMenuOpen = openMenuId === msg._id;
+                        const openUpward = index >= msgs.length - 2 && msgs.length > 2;
                         const isPending = msg.isPending || msg.isSending;
                         const reactions = msg.reactions || [];
                         const isDeleted = msg.deletedForMe || msg.deletedForEveryone;
@@ -2684,12 +3692,46 @@ const ConnectWithEmployee = () => {
                           );
                         }
 
+                        const canSelectThis = Boolean(
+                          selectionAction &&
+                          !isPending &&
+                          ((selectionAction === "forward" || selectionAction === "share") ? !isDeleted : !msg.deletedForMe)
+                        );
+                        const isMsgSelected = Boolean(msg._id && selectedMsgIds.has(msg._id.toString()));
+
                         return (
                           <div
+                            id={msg._id ? `msg-${msg._id}` : undefined}
                             key={msg._id || index}
-                            className={`flex w-full group/msg ${isMe ? "justify-end" : "justify-start"}`}
+                            onClick={canSelectThis ? () => toggleSelectMessage(msg) : undefined}
+                            className={`flex w-full items-center gap-2.5 group/msg rounded-xl transition-colors ${
+                              selectionAction ? "" : isMe ? "justify-end" : "justify-start"
+                            } ${
+                              canSelectThis ? "cursor-pointer px-2 py-0.5 hover:bg-[#E2E8F0]/35" : ""
+                            } ${isMsgSelected ? "bg-[#E2E8F0]/60" : ""}`}
                           >
-                            <div className={`max-w-[85%] md:max-w-[70%] relative ${isMe ? "ml-auto" : ""}`}>
+                            {selectionAction && (
+                              <div className="w-6 flex-shrink-0 flex items-center justify-center">
+                                {canSelectThis ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      toggleSelectMessage(msg);
+                                    }}
+                                    className={`w-4 h-4 rounded-md border flex items-center justify-center transition-all cursor-pointer ${
+                                      isMsgSelected
+                                        ? "bg-[#334155] border-[#334155] text-white shadow-2xs"
+                                        : "border-slate-400 bg-white hover:border-[#334155]"
+                                    }`}
+                                    aria-label={isMsgSelected ? "Deselect message" : "Select message"}
+                                  >
+                                    {isMsgSelected && <FaCheck size={9} />}
+                                  </button>
+                                ) : null}
+                              </div>
+                            )}
+                            <div className={`max-w-[85%] md:max-w-[70%] relative ${isMe ? "ml-auto" : ""} ${selectionAction ? "pointer-events-none" : ""}`}>
                               <div className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}>
                                 {/* Sender name & role in Group chats */}
                                 {!isMe && selectedGroup && (
@@ -2711,7 +3753,7 @@ const ConnectWithEmployee = () => {
 
                                 <div className="relative group/bubble">
                                   {/* WhatsApp-Style Hover Reaction Picker Bar */}
-                                  {!isPending && !isDeleted && (
+                                  {!selectionAction && !isPending && !isDeleted && (
                                     <div
                                       ref={reactionPickerMsgId === msg._id ? reactionPickerRef : null}
                                       className={`absolute -top-9 ${
@@ -2803,14 +3845,46 @@ const ConnectWithEmployee = () => {
                                     <div
                                       className={`px-4 py-2.5 rounded-2xl shadow-xs transition-all relative ${
                                         isMe
-                                          ? "bg-[#E8F5E9] text-[#143B22] border border-emerald-200/80 rounded-tr-none"
+                                          ? "bg-[#E2E8F0] text-slate-900 border border-slate-300/80 rounded-tr-none"
                                           : "bg-white text-slate-800 border border-slate-200/80 rounded-tl-none"
-                                      } ${isPending ? "opacity-75" : ""}`}
+                                      } ${isPending ? "opacity-75" : ""} ${
+                                        highlightedMsgId && sameId(highlightedMsgId, msg._id)
+                                          ? "ring-2 ring-[#334155]/45 shadow-md"
+                                          : ""
+                                      }`}
                                     >
+                                      {/* Forwarded Indicator */}
+                                      {msg.isForwarded && (
+                                        <div className="flex items-center gap-1 text-[10px] font-semibold italic text-slate-500 mb-1">
+                                          <FaAngleDoubleRight size={9} />
+                                          <span>Forwarded</span>
+                                        </div>
+                                      )}
+
+                                      {/* Quoted Reply Block */}
+                                      {msg.replyTo && (msg.replyTo.message || msg.replyTo.attachmentLabel || msg.replyTo.senderName) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => msg.replyTo.messageId && scrollToMessage(msg.replyTo.messageId)}
+                                          className={`w-full text-left mb-1.5 px-2.5 py-1.5 rounded-lg border-l-2 border-[#334155] transition-colors cursor-pointer ${
+                                            isMe
+                                              ? "bg-white/75 hover:bg-white/95"
+                                              : "bg-slate-100/90 hover:bg-slate-200/70"
+                                          }`}
+                                        >
+                                          <p className="text-[10px] font-bold text-[#334155] truncate">
+                                            {msg.replyTo.senderName || "Message"}
+                                          </p>
+                                          <p className="text-[11px] text-slate-600 truncate">
+                                            {msg.replyTo.message || msg.replyTo.attachmentLabel || "Attachment"}
+                                          </p>
+                                        </button>
+                                      )}
+
                                       {/* Text message */}
                                       {msg.message && (
                                         <p className="text-sm font-normal leading-relaxed whitespace-pre-wrap break-words">
-                                          {msg.message}
+                                          {renderSearchHighlightedText(msg.message)}
                                         </p>
                                       )}
 
@@ -2875,7 +3949,7 @@ const ConnectWithEmployee = () => {
                                                   disabled={downloadingAttachmentKey === `${msg._id}-${i}`}
                                                   className={`w-full text-left flex items-center gap-3 p-2.5 rounded-xl transition-all cursor-pointer disabled:opacity-70 group ${
                                                     isMe
-                                                      ? "bg-white/85 hover:bg-white text-[#143B22] border border-emerald-200/70"
+                                                      ? "bg-white/90 hover:bg-white text-slate-900 border border-slate-300/70"
                                                       : "bg-slate-100 hover:bg-slate-200 text-slate-800"
                                                   }`}
                                                 >
@@ -2900,13 +3974,13 @@ const ConnectWithEmployee = () => {
                                                       })()}
                                                     </div>
                                                     {att.fileSize > 0 && (
-                                                      <p className={`text-[10px] mt-0.5 ${isMe ? "text-emerald-800/80" : "text-slate-500"}`}>
+                                                      <p className={`text-[10px] mt-0.5 ${isMe ? "text-[#334155]/80" : "text-slate-500"}`}>
                                                         {formatFileSize(att.fileSize)}
                                                       </p>
                                                     )}
                                                   </div>
                                                   <div className={`p-1.5 rounded-lg transition-colors flex-shrink-0 ${
-                                                    isMe ? "hover:bg-emerald-100 text-emerald-800" : "hover:bg-slate-300 text-slate-600"
+                                                    isMe ? "hover:bg-[#E2E8F0] text-[#334155]" : "hover:bg-slate-300 text-slate-600"
                                                   }`}>
                                                     {downloadingAttachmentKey === `${msg._id}-${i}` ? (
                                                       <FaSpinner size={13} className="animate-spin" />
@@ -2924,9 +3998,16 @@ const ConnectWithEmployee = () => {
                                       {/* Timestamp & Double Ticks */}
                                       <div
                                         className={`flex items-center justify-end gap-1.5 mt-1.5 ${
-                                          isMe ? "text-emerald-800/75" : "text-slate-400"
+                                          isMe ? "text-[#334155]/80" : "text-slate-400"
                                         }`}
                                       >
+                                        {msg.isPinned && (
+                                          <FaThumbtack
+                                            size={9}
+                                            className="opacity-70 flex-shrink-0"
+                                            title="Pinned message"
+                                          />
+                                        )}
                                         {msg.isEdited && (
                                           <span className="text-[9px] font-bold uppercase tracking-tighter opacity-70">
                                             Edited ·
@@ -2937,12 +4018,11 @@ const ConnectWithEmployee = () => {
                                         </span>
                                         {isMe && (
                                           isPending ? (
-                                            <div className="w-2.5 h-2.5 border border-emerald-300 border-t-emerald-700 rounded-full animate-spin" />
+                                            <div className="w-2.5 h-2.5 border border-slate-300 border-t-[#334155] rounded-full animate-spin" />
                                           ) : (
-                                            // WhatsApp Cyan / Soft Green Double Ticks when Read
                                             <FaCheckDouble
                                               className={`text-[11px] ${
-                                                msg.isRead ? "text-emerald-600" : "opacity-45"
+                                                msg.isRead ? "text-[#334155]" : "opacity-45"
                                               }`}
                                               title={msg.isRead ? "Read" : "Delivered"}
                                             />
@@ -2988,7 +4068,7 @@ const ConnectWithEmployee = () => {
                                   )}
 
                                   {/* Context Menu for messages */}
-                                  {!isPending && !isDeleted && (
+                                  {!selectionAction && !isPending && !isDeleted && (
                                     <div className={`absolute top-1/2 ${isMe ? "-left-8" : "-right-8"} -translate-y-1/2 ${isMenuOpen ? "opacity-100 z-40" : "opacity-0 group-hover/bubble:opacity-100"} transition-all flex flex-col gap-1`}>
                                       <button
                                         onClick={e => {
@@ -3001,20 +4081,59 @@ const ConnectWithEmployee = () => {
                                       </button>
                                       {isMenuOpen && (
                                         <div
-                                          className={`absolute ${isMe ? "right-8" : "left-8"} top-0 bg-white border border-slate-200 shadow-xl rounded-2xl py-1.5 z-50 w-28 animate-fade-in`}
+                                          className={`absolute ${isMe ? "right-8" : "left-8"} ${openUpward ? "bottom-0" : "top-0"} bg-white border border-slate-200 shadow-xl rounded-2xl py-1.5 z-50 w-40 animate-fade-in`}
                                           onClick={e => e.stopPropagation()}
                                         >
                                           {isMe && (
                                             <button
+                                              onClick={() => openMessageInfo(msg)}
+                                              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 hover:text-[#334155] transition-colors whitespace-nowrap"
+                                            >
+                                              <FaInfoCircle size={10} className="text-slate-500" /> Message info
+                                            </button>
+                                          )}
+                                          <button
+                                            onClick={() => startReplying(msg)}
+                                            className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 hover:text-[#334155] transition-colors whitespace-nowrap"
+                                          >
+                                            <FaReply size={10} className="text-slate-500" /> Reply
+                                          </button>
+                                          <button
+                                            onClick={() => copyMessageText(msg)}
+                                            className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 hover:text-[#334155] transition-colors whitespace-nowrap"
+                                          >
+                                            <FaCopy size={10} className="text-slate-500" /> Copy
+                                          </button>
+                                          <button
+                                            onClick={() => startSelectionMode("forward", msg)}
+                                            className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 hover:text-[#334155] transition-colors whitespace-nowrap"
+                                          >
+                                            <FaAngleDoubleRight size={10} className="text-slate-500" /> Forward
+                                          </button>
+                                          <button
+                                            onClick={() => handlePinMenuClick(msg)}
+                                            className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 hover:text-[#334155] transition-colors whitespace-nowrap"
+                                          >
+                                            <FaThumbtack size={10} className="text-slate-500" /> {msg.isPinned ? "Unpin" : "Pin"}
+                                          </button>
+                                          <button
+                                            onClick={() => startSelectionMode("share", msg)}
+                                            className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 hover:text-[#334155] transition-colors whitespace-nowrap"
+                                          >
+                                            <FaShareSquare size={10} className="text-slate-500" /> Share
+                                          </button>
+                                          <div className="my-1 border-t border-slate-100" />
+                                          {isMe && (
+                                            <button
                                               onClick={() => startEditing(msg)}
-                                              className="w-full flex items-center gap-2.5 px-3 py-2 text-[10px] font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-600 transition-colors uppercase whitespace-nowrap"
+                                              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[11px] font-bold text-[#334155] hover:bg-slate-50 transition-colors uppercase whitespace-nowrap"
                                             >
                                               <FaPen size={9} /> Edit
                                             </button>
                                           )}
                                           <button
-                                            onClick={() => confirmDeleteMessage(msg)}
-                                            className="w-full flex items-center gap-2.5 px-3 py-2 text-[10px] font-bold text-red-600 hover:bg-red-50 transition-colors uppercase whitespace-nowrap"
+                                            onClick={() => startSelectionMode("delete", msg)}
+                                            className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[11px] font-bold text-red-600 hover:bg-red-50 transition-colors uppercase whitespace-nowrap"
                                           >
                                             <FaTrash size={9} /> Delete
                                           </button>
@@ -3030,6 +4149,20 @@ const ConnectWithEmployee = () => {
                       })}
                     </div>
                   ))}
+                  {isActiveChatTyping && (
+                    <div className="flex w-full justify-start pt-1">
+                      <div className="bg-white border border-slate-200/80 rounded-2xl rounded-tl-none px-4 py-3 shadow-xs inline-flex items-center gap-1.5">
+                        {selectedGroup && Object.keys(activeGroupTypingUsers).length > 0 && (
+                          <span className="text-[11px] font-semibold text-slate-500 mr-1.5">
+                            {Object.values(activeGroupTypingUsers).join(", ")}
+                          </span>
+                        )}
+                        <span className="w-2 h-2 rounded-full bg-[#334155]/70 animate-bounce [animation-delay:-0.3s]" />
+                        <span className="w-2 h-2 rounded-full bg-[#334155]/70 animate-bounce [animation-delay:-0.15s]" />
+                        <span className="w-2 h-2 rounded-full bg-[#334155]/70 animate-bounce" />
+                      </div>
+                    </div>
+                  )}
                   <div ref={directChatEndRef} />
                 </div>
               )}
@@ -3037,6 +4170,108 @@ const ConnectWithEmployee = () => {
 
             {/* Chat Footer with Input Bar & Attachments */}
             <footer className="p-3 md:p-4 bg-white border-t border-slate-200/80 shadow-xs flex-shrink-0">
+              {selectionAction ? (
+                <div className="max-w-4xl mx-auto flex items-center justify-between py-1.5 px-2 bg-[#F8FAFC] border border-slate-200 rounded-2xl animate-slide-up">
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={cancelSelectionMode}
+                      className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-200/60 transition-colors cursor-pointer"
+                      title="Cancel selection"
+                    >
+                      <FaTimes size={14} />
+                    </button>
+                    <span className="text-sm font-bold text-slate-800">
+                      {selectedMsgIds.size} selected
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {selectionAction === "forward" ? (
+                      <button
+                        type="button"
+                        onClick={openForwardModalFromSelection}
+                        disabled={selectedMsgIds.size === 0}
+                        className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+                          selectedMsgIds.size > 0
+                            ? "bg-[#334155] hover:bg-slate-800 text-white shadow-sm cursor-pointer"
+                            : "bg-slate-200 text-slate-400 cursor-not-allowed"
+                        }`}
+                        title="Forward selected messages"
+                      >
+                        <FaAngleDoubleRight size={12} />
+                        <span>Forward</span>
+                      </button>
+                    ) : selectionAction === "share" ? (
+                      <button
+                        type="button"
+                        onClick={executeShareSelectedMessages}
+                        disabled={selectedMsgIds.size === 0 || isSharingMessages}
+                        className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+                          selectedMsgIds.size > 0 && !isSharingMessages
+                            ? "bg-[#334155] hover:bg-slate-800 text-white shadow-sm cursor-pointer"
+                            : "bg-slate-200 text-slate-400 cursor-not-allowed"
+                        }`}
+                        title="Share selected messages"
+                      >
+                        {isSharingMessages ? (
+                          <>
+                            <FaSpinner size={12} className="animate-spin" />
+                            <span>Sharing...</span>
+                          </>
+                        ) : (
+                          <>
+                            <FaShareSquare size={12} />
+                            <span>Share</span>
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={openDeleteModalFromSelection}
+                        disabled={selectedMsgIds.size === 0}
+                        className={`p-2.5 px-4 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+                          selectedMsgIds.size > 0
+                            ? "bg-rose-600 hover:bg-rose-700 text-white shadow-sm cursor-pointer"
+                            : "bg-slate-200 text-slate-400 cursor-not-allowed"
+                        }`}
+                        title="Delete selected messages"
+                      >
+                        <FaTrash size={13} />
+                        <span>Delete</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <>
+              {/* Reply Quote Banner */}
+              {!editingMessageId && replyToMsg && (
+                <div className="max-w-4xl mx-auto mb-2 flex items-center justify-between gap-3 bg-[#E2E8F0]/75 px-3.5 py-2 rounded-xl border border-slate-300/70 border-l-4 border-l-[#334155] animate-slide-up">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="bg-[#334155] p-1.5 rounded-lg text-white flex-shrink-0">
+                      <FaReply size={9} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold text-[#334155] truncate">
+                        Replying to {sameId(replyToMsg.sender?._id ?? replyToMsg.sender, currentUserId) ? "yourself" : (replyToMsg.sender?.name || selectedChatUser?.name || "Colleague")}
+                      </p>
+                      <p className="text-xs text-slate-600 truncate">
+                        {replyToMsg.message?.trim() || getAttachmentLabel(replyToMsg.attachments || []) || "Attachment"}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReplyToMsg(null)}
+                    className="p-1 rounded-full hover:bg-white text-slate-500 hover:text-slate-700 transition-colors flex-shrink-0 cursor-pointer"
+                    title="Cancel reply"
+                  >
+                    <FaTimes size={12} />
+                  </button>
+                </div>
+              )}
+
               {/* Editing Banner */}
               {editingMessageId && (
                 <div className="max-w-4xl mx-auto mb-2 flex items-center justify-between bg-blue-50 px-3.5 py-2 rounded-xl border border-blue-200 animate-slide-up">
@@ -3066,7 +4301,7 @@ const ConnectWithEmployee = () => {
                       {isVideoAttachment(att) ? (
                         <FaVideo size={11} className="text-purple-600 flex-shrink-0" />
                       ) : isAudioAttachment(att) ? (
-                        <FaMusic size={11} className="text-emerald-600 flex-shrink-0" />
+                        <FaMusic size={11} className="text-[#334155] flex-shrink-0" />
                       ) : isImageAttachment(att) ? (
                         <FaImage size={11} className="text-blue-600 flex-shrink-0" />
                       ) : isArchiveAttachment(att) ? (
@@ -3093,7 +4328,7 @@ const ConnectWithEmployee = () => {
               )}
 
               {/* Main Input Row */}
-              <div className="max-w-4xl mx-auto flex items-end gap-2 bg-slate-100 rounded-2xl px-2 py-1.5 border border-slate-200 focus-within:bg-white focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100 transition-all">
+              <div className="max-w-4xl mx-auto flex items-end gap-2 bg-[#F8FAFC] rounded-2xl px-2 py-1.5 border border-slate-200 focus-within:bg-white focus-within:border-[#334155] focus-within:ring-2 focus-within:ring-slate-200 transition-all">
                 {isRecording ? (
                   <div className="flex-1 flex items-center justify-between gap-3 px-3 py-2 bg-red-50 rounded-xl border border-red-200 animate-pulse">
                     <div className="flex items-center gap-2">
@@ -3147,11 +4382,11 @@ const ConnectWithEmployee = () => {
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       disabled={isUploadingFile}
-                      className="p-2.5 rounded-xl text-slate-500 hover:text-emerald-700 hover:bg-white transition-all disabled:opacity-50 cursor-pointer"
+                      className="p-2.5 rounded-xl text-slate-500 hover:text-[#334155] hover:bg-white transition-all disabled:opacity-50 cursor-pointer"
                       title="Attach photo, video, audio, document, presentation, archive, or code/data file"
                     >
                       {isUploadingFile ? (
-                        <FaSpinner className="animate-spin text-emerald-600" size={17} />
+                        <FaSpinner className="animate-spin text-[#334155]" size={17} />
                       ) : (
                         <FaPaperclip size={17} />
                       )}
@@ -3176,8 +4411,8 @@ const ConnectWithEmployee = () => {
                         onClick={() => setShowEmojiPicker(v => !v)}
                         className={`p-2.5 rounded-xl transition-all cursor-pointer ${
                           showEmojiPicker
-                            ? "bg-[#1E5E3A] text-white shadow-sm"
-                            : "text-slate-500 hover:text-emerald-700 hover:bg-white"
+                            ? "bg-[#334155] text-white shadow-sm"
+                            : "text-slate-500 hover:text-[#334155] hover:bg-white"
                         }`}
                         title="Insert emoji"
                       >
@@ -3198,6 +4433,7 @@ const ConnectWithEmployee = () => {
 
                     {/* Textarea Input */}
                     <textarea
+                      ref={messageInputRef}
                       className="flex-1 bg-transparent outline-none resize-none text-sm py-2 px-2 text-slate-800 placeholder:text-slate-400 min-h-[40px] max-h-32"
                       rows={1}
                       placeholder={
@@ -3226,7 +4462,7 @@ const ConnectWithEmployee = () => {
                         !sendingMessage &&
                         !isSwitchingUser &&
                         !isChatLoading
-                          ? "bg-[#1E5E3A] hover:bg-[#164a2e] text-white shadow-sm active:scale-95 cursor-pointer"
+                          ? "bg-[#334155] hover:bg-slate-800 text-white shadow-sm active:scale-95 cursor-pointer"
                           : "bg-slate-200 text-slate-400 cursor-not-allowed"
                       }`}
                       title="Send message"
@@ -3245,20 +4481,22 @@ const ConnectWithEmployee = () => {
                   </>
                 )}
               </div>
+                </>
+              )}
             </footer>
           </>
         ) : (
           // Empty State
-          <div className={`${!isSidebarOpen ? "flex" : "hidden md:flex"} flex-1 flex-col items-center justify-center bg-[#F9FCF9] h-full p-8`}>
+          <div className={`${!isSidebarOpen ? "flex" : "hidden md:flex"} flex-1 flex-col items-center justify-center bg-[#F8FAFC] h-full p-8`}>
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ duration: 0.25 }}
               className="flex flex-col items-center max-w-md text-center px-4"
             >
-              {/* Overlapping Translucent Mint Chat Bubbles with Ambient Glow */}
+              {/* Overlapping Ivory Slate Chat Bubbles with Ambient Glow */}
               <div className="relative mb-6 flex items-center justify-center">
-                <div className="absolute w-28 h-28 bg-emerald-400/25 rounded-full blur-2xl pointer-events-none" />
+                <div className="absolute w-28 h-28 bg-slate-400/20 rounded-full blur-2xl pointer-events-none" />
                 <svg
                   className="w-24 h-20 relative z-10 drop-shadow-xs"
                   viewBox="0 0 110 90"
@@ -3268,7 +4506,7 @@ const ConnectWithEmployee = () => {
                   {/* Top-Left Bubble */}
                   <path
                     d="M48 12C30 12 16 23 16 36.5C16 41.8 18.5 46.7 22.8 50.5L18 62L31.5 58.6C36.3 60.1 42 61 48 61C66 61 80 50 80 36.5C80 23 66 12 48 12Z"
-                    className="fill-emerald-100/70 stroke-[#1E5E3A]"
+                    className="fill-[#E2E8F0]/90 stroke-[#334155]"
                     strokeWidth="2.5"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -3276,7 +4514,7 @@ const ConnectWithEmployee = () => {
                   {/* Bottom-Right Bubble (Overlapping) */}
                   <path
                     d="M64 28C48 28 35 37.5 35 49.5C35 61.5 48 71 64 71C69.3 71 74.3 70.3 78.8 69.2L91 73L87.5 61.5C91 58 93 53.8 93 49.5C93 37.5 80 28 64 28Z"
-                    className="fill-emerald-50/90 stroke-[#164a2e]"
+                    className="fill-white/95 stroke-[#334155]"
                     strokeWidth="2.5"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -3290,19 +4528,13 @@ const ConnectWithEmployee = () => {
               </h3>
 
               {/* Subtitle */}
-              <p className="text-sm text-slate-500 max-w-sm mb-6 leading-relaxed font-normal">
+              <p className="text-sm text-slate-500 max-w-sm leading-relaxed font-normal">
                 Share quick updates, exchange files, and make teamwork feel effortless.
               </p>
 
-              {/* Real-time Collaboration Pill Badge */}
-              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-50/90 border border-emerald-200/70 text-emerald-800 text-xs font-semibold shadow-xs">
-                <span className="text-emerald-600">⚡</span>
-                <span>Real-time team collaboration</span>
-              </div>
-
               <button
                 onClick={() => setIsSidebarOpen(true)}
-                className="md:hidden mt-8 w-full bg-[#1E5E3A] hover:bg-[#164a2e] text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider shadow-md transition-colors"
+                className="md:hidden mt-8 w-full bg-[#334155] hover:bg-slate-800 text-white py-3 rounded-xl font-bold text-xs uppercase tracking-wider shadow-md transition-colors"
               >
                 Open Contacts & Teams
               </button>
@@ -3485,14 +4717,14 @@ const ConnectWithEmployee = () => {
               className="bg-white rounded-3xl shadow-2xl max-w-md w-full border border-slate-100 overflow-hidden flex flex-col max-h-[85vh]"
             >
               {/* Modal Header */}
-              <div className="p-5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex items-center justify-between">
+              <div className="p-5 bg-gradient-to-r from-[#334155] to-slate-800 text-white flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
                     <FaUserPlus size={18} />
                   </div>
                   <div>
                     <h3 className="font-black text-base">Add Members</h3>
-                    <p className="text-[11px] text-emerald-100 font-medium">Add colleagues to {selectedGroup.name}</p>
+                    <p className="text-[11px] text-slate-200 font-medium">Add colleagues to {selectedGroup.name}</p>
                   </div>
                 </div>
                 <button
@@ -3513,7 +4745,7 @@ const ConnectWithEmployee = () => {
                     placeholder="Search colleagues to add..."
                     value={addMemberSearchTerm}
                     onChange={(e) => setAddMemberSearchTerm(e.target.value)}
-                    className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-emerald-500 transition-all font-medium"
+                    className="w-full pl-8 pr-3 py-2 bg-[#F8FAFC] border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-[#334155] transition-all font-medium"
                   />
                 </div>
 
@@ -3523,7 +4755,7 @@ const ConnectWithEmployee = () => {
                     <p className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                       Available Colleagues
                     </p>
-                    <span className="text-[11px] font-bold text-emerald-600">
+                    <span className="text-[11px] font-bold text-[#334155]">
                       {addMemberIds.size} selected
                     </span>
                   </div>
@@ -3541,11 +4773,11 @@ const ConnectWithEmployee = () => {
                             key={c._id}
                             onClick={() => toggleAddMemberSelection(c._id)}
                             className={`flex items-center justify-between p-2 rounded-xl cursor-pointer transition-colors ${
-                              isChecked ? "bg-emerald-50 border border-emerald-200/60" : "hover:bg-slate-50"
+                              isChecked ? "bg-[#E2E8F0]/70 border border-slate-300/70" : "hover:bg-slate-50"
                             }`}
                           >
                             <div className="flex items-center gap-2.5 truncate">
-                              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center font-bold text-xs flex-shrink-0 overflow-hidden">
+                              <div className="w-8 h-8 rounded-xl bg-[#334155] text-white flex items-center justify-center font-bold text-xs flex-shrink-0 overflow-hidden">
                                 {getAvatarImage(c) ? (
                                   <img
                                     src={getAvatarImage(c)}
@@ -3572,7 +4804,7 @@ const ConnectWithEmployee = () => {
                               type="checkbox"
                               checked={isChecked}
                               onChange={() => {}}
-                              className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer"
+                              className="w-4 h-4 text-[#334155] rounded border-slate-300 focus:ring-[#334155] cursor-pointer"
                             />
                           </div>
                         );
@@ -3593,7 +4825,7 @@ const ConnectWithEmployee = () => {
                 <button
                   onClick={handleAddMembers}
                   disabled={addingMembers || addMemberIds.size === 0}
-                  className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-md shadow-emerald-200 transition-all flex items-center gap-2"
+                  className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-[#334155] hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed shadow-md shadow-slate-200 transition-all flex items-center gap-2"
                 >
                   {addingMembers ? (
                     <>
@@ -3827,50 +5059,547 @@ const ConnectWithEmployee = () => {
           </div>
         )}
 
-        {/* ── DELETE MESSAGE MODAL (Delete for me vs Delete for everyone) ── */}
-        {deleteTargetMsg && (
+        {/* ── PIN DURATION MODAL ("Choose how long your pin lasts") ── */}
+        {pinTargetMsg && (
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-[999]"
+            onClick={() => setPinTargetMsg(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl shadow-2xl max-w-sm w-full border border-slate-100 p-6 flex flex-col"
+            >
+              <h3 className="text-base font-black text-slate-800 mb-1">
+                Choose how long your pin lasts
+              </h3>
+              <p className="text-xs text-slate-500 mb-4 leading-relaxed">
+                You can unpin at any time.
+              </p>
+
+              <div className="space-y-2 mb-6">
+                {[
+                  { value: "24h", label: "24 hours" },
+                  { value: "7d", label: "7 days" },
+                  { value: "always", label: "Always" },
+                ].map((opt) => {
+                  const selected = pinDuration === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setPinDuration(opt.value)}
+                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                        selected
+                          ? "bg-[#E2E8F0]/75 border-[#334155]/45 text-slate-900 font-bold"
+                          : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
+                          selected ? "border-[#334155]" : "border-slate-400"
+                        }`}
+                      >
+                        {selected && <span className="w-2.5 h-2.5 rounded-full bg-[#334155]" />}
+                      </span>
+                      <span className="text-sm">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPinTargetMsg(null)}
+                  className="px-4 py-2 rounded-full text-xs font-bold text-[#334155] hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = pinTargetMsg;
+                    const chosen = pinDuration;
+                    setPinTargetMsg(null);
+                    togglePinMessage(target, true, chosen);
+                  }}
+                  className="px-6 py-2 rounded-full text-xs font-bold text-white bg-[#334155] hover:bg-slate-800 shadow-sm transition-colors cursor-pointer"
+                >
+                  Pin
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+
+        {/* ── DELETE MESSAGE(S) MODAL (Delete for me vs Delete for everyone) ── */}
+        {deleteTargetMsgs.length > 0 && (() => {
+          const allSelectedDeletableForEveryone = deleteTargetMsgs.every(
+            (m) =>
+              !m.deletedForEveryone &&
+              (sameId(m.sender?._id ?? m.sender, currentUserId) || isSelectedGroupAdmin || user?.role === "admin")
+          );
+          const deleteIds = deleteTargetMsgs.map((m) => m._id);
+
+          return (
+            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-[999]">
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                className="bg-white rounded-3xl shadow-2xl max-w-xs w-full border border-slate-100 p-6 flex flex-col text-center"
+              >
+                <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-rose-100">
+                  <FaTrash size={18} />
+                </div>
+                <h3 className="text-base font-black text-slate-800 mb-1">
+                  {deleteTargetMsgs.length === 1 ? "Delete Message?" : `Delete ${deleteTargetMsgs.length} Messages?`}
+                </h3>
+                <p className="text-xs text-slate-500 mb-5 leading-relaxed">
+                  {allSelectedDeletableForEveryone
+                    ? `Choose how you want to delete ${deleteTargetMsgs.length === 1 ? "this message" : "these messages"}.`
+                    : `Remove ${deleteTargetMsgs.length === 1 ? "this message" : "selected messages"} from your chat view.`}
+                </p>
+
+                <div className="flex flex-col gap-2">
+                  {/* Delete for everyone option: available if all selected are sent by you or admin */}
+                  {allSelectedDeletableForEveryone && (
+                    <button
+                      onClick={() => executeDeleteMessages(deleteIds, "for_everyone")}
+                      className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition-all shadow-md shadow-rose-200 flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <FaTrash size={11} />
+                      <span>Delete for everyone</span>
+                    </button>
+                  )}
+
+                  {/* Delete for me option: always available (works on both sent and received) */}
+                  <button
+                    onClick={() => executeDeleteMessages(deleteIds, "for_me")}
+                    className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                      allSelectedDeletableForEveryone
+                        ? "text-slate-700 bg-slate-100 hover:bg-slate-200"
+                        : "text-white bg-rose-600 hover:bg-rose-700 shadow-md shadow-rose-200"
+                    }`}
+                  >
+                    <span>Delete for me</span>
+                  </button>
+
+                  {/* Cancel button */}
+                  <button
+                    onClick={() => setDeleteTargetMsgs([])}
+                    className="w-full py-2 px-4 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-600 transition-all mt-1 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+          );
+        })()}
+
+        {/* ── FORWARD MESSAGE(S) MODAL ── */}
+        {forwardTargetMsgs.length > 0 && (
           <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-[999]">
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white rounded-3xl shadow-2xl max-w-xs w-full border border-slate-100 p-6 flex flex-col text-center"
+              className="bg-white rounded-3xl shadow-2xl max-w-md w-full border border-slate-100 overflow-hidden flex flex-col max-h-[82vh]"
             >
-              <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-rose-100">
-                <FaTrash size={18} />
-              </div>
-              <h3 className="text-base font-black text-slate-800 mb-1">Delete Message?</h3>
-              <p className="text-xs text-slate-500 mb-5 leading-relaxed">
-                Choose how you want to delete this message.
-              </p>
-
-              <div className="flex flex-col gap-2">
-                {/* Delete for everyone option: available if sender or admin */}
-                {(sameId(deleteTargetMsg.sender?._id ?? deleteTargetMsg.sender, currentUserId) || isSelectedGroupAdmin || user?.role === "admin") && (
-                  <button
-                    onClick={() => executeDeleteMessage(deleteTargetMsg._id, "for_everyone")}
-                    className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition-all shadow-md shadow-rose-200 flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <FaTrash size={11} />
-                    <span>Delete for everyone</span>
-                  </button>
-                )}
-
-                {/* Delete for me option: always available */}
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-[#F8FAFC]">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#E2E8F0] text-[#334155] flex items-center justify-center">
+                    <FaAngleDoubleRight size={14} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-black text-slate-800">
+                      {forwardTargetMsgs.length === 1 ? "Forward Message" : `Forward ${forwardTargetMsgs.length} Messages`}
+                    </h3>
+                    <p className="text-[11px] text-slate-500">Choose one or more chats</p>
+                  </div>
+                </div>
                 <button
-                  onClick={() => executeDeleteMessage(deleteTargetMsg._id, "for_me")}
-                  className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  type="button"
+                  onClick={() => {
+                    if (isForwarding) return;
+                    setForwardTargetMsgs([]);
+                    setForwardingTargets(new Set());
+                    setForwardSearchTerm("");
+                  }}
+                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
                 >
-                  <span>Delete for me</span>
+                  <FaTimes size={14} />
                 </button>
+              </div>
 
-                {/* Cancel button */}
+              <div className="px-5 pt-4 pb-2 space-y-3">
+                <div className="bg-[#F8FAFC] border border-slate-200 rounded-2xl px-3.5 py-2.5 border-l-4 border-l-[#334155]">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                    {forwardTargetMsgs.length === 1 ? "Message Preview" : `${forwardTargetMsgs.length} Selected Messages`}
+                  </p>
+                  <p className="text-xs text-slate-700 line-clamp-2 break-words">
+                    {forwardTargetMsgs.length === 1
+                      ? (forwardTargetMsgs[0].message?.trim() || getAttachmentLabel(forwardTargetMsgs[0].attachments || []) || "Attachment")
+                      : `${forwardTargetMsgs[0].message?.trim() || getAttachmentLabel(forwardTargetMsgs[0].attachments || []) || "Message"} (+${forwardTargetMsgs.length - 1} more)`}
+                  </p>
+                </div>
+
+                <div className="relative">
+                  <FaSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={12} />
+                  <input
+                    type="text"
+                    value={forwardSearchTerm}
+                    onChange={(e) => setForwardSearchTerm(e.target.value)}
+                    placeholder="Search colleagues or teams..."
+                    className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 outline-none focus:border-[#334155]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-5 py-2 space-y-1.5 custom-scrollbar min-h-[180px]">
+                {(() => {
+                  const q = forwardSearchTerm.trim().toLowerCase();
+                  const seenDm = new Set();
+                  const mergedUsers = [...chatList, ...contacts].filter((u) => {
+                    const uid = u?._id?.toString();
+                    if (!uid || sameId(uid, currentUserId) || seenDm.has(uid)) return false;
+                    seenDm.add(uid);
+                    return !q || (u.name || "").toLowerCase().includes(q) || (u.department || "").toLowerCase().includes(q);
+                  });
+                  const matchingGroups = (groups || []).filter((g) => (
+                    g?._id && !g.isDeleted && (!q || (g.name || "").toLowerCase().includes(q))
+                  ));
+
+                  if (mergedUsers.length === 0 && matchingGroups.length === 0) {
+                    return (
+                      <div className="text-center py-8 text-xs text-slate-400">
+                        No matching colleagues or teams found.
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <>
+                      {matchingGroups.length > 0 && (
+                        <div className="pt-1 pb-1">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1 mb-1">
+                            Teams
+                          </p>
+                          <div className="space-y-1">
+                            {matchingGroups.map((g) => {
+                              const key = `group_${g._id}`;
+                              const checked = forwardingTargets.has(key);
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  onClick={() => toggleForwardTarget(key)}
+                                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border transition-all cursor-pointer ${
+                                    checked
+                                      ? "bg-[#E2E8F0]/80 border-[#334155]/40 text-slate-900"
+                                      : "bg-white border-slate-100 hover:bg-slate-50 text-slate-700"
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <div className="w-8 h-8 rounded-full bg-[#334155] text-white flex items-center justify-center text-xs font-bold flex-shrink-0">
+                                      <FaUsers size={12} />
+                                    </div>
+                                    <div className="text-left min-w-0">
+                                      <p className="text-xs font-bold truncate">{g.name}</p>
+                                      <p className="text-[10px] text-slate-500">
+                                        {g.members?.length || 0} members
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className={`w-5 h-5 rounded-full border flex items-center justify-center flex-shrink-0 ${
+                                    checked ? "bg-[#334155] border-[#334155] text-white" : "border-slate-300 bg-white"
+                                  }`}>
+                                    {checked && <FaCheck size={9} />}
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {mergedUsers.length > 0 && (
+                        <div className="pt-1 pb-2">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1 mb-1">
+                            Direct Chats
+                          </p>
+                          <div className="space-y-1">
+                            {mergedUsers.map((u) => {
+                              const key = `dm_${u._id}`;
+                              const checked = forwardingTargets.has(key);
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  onClick={() => toggleForwardTarget(key)}
+                                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border transition-all cursor-pointer ${
+                                    checked
+                                      ? "bg-[#E2E8F0]/80 border-[#334155]/40 text-slate-900"
+                                      : "bg-white border-slate-100 hover:bg-slate-50 text-slate-700"
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <div className="w-8 h-8 rounded-full bg-[#E2E8F0] text-[#334155] flex items-center justify-center text-xs font-bold flex-shrink-0 uppercase">
+                                      {(u.name || "?").charAt(0)}
+                                    </div>
+                                    <div className="text-left min-w-0">
+                                      <p className="text-xs font-bold truncate">{u.name}</p>
+                                      <p className="text-[10px] text-slate-500 truncate">
+                                        {u.positionName || u.department || u.role || "Member"}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className={`w-5 h-5 rounded-full border flex items-center justify-center flex-shrink-0 ${
+                                    checked ? "bg-[#334155] border-[#334155] text-white" : "border-slate-300 bg-white"
+                                  }`}>
+                                    {checked && <FaCheck size={9} />}
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-slate-100 bg-[#F8FAFC] flex items-center justify-end gap-2.5">
                 <button
-                  onClick={() => setDeleteTargetMsg(null)}
-                  className="w-full py-2 px-4 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-600 transition-all mt-1 cursor-pointer"
+                  type="button"
+                  onClick={() => {
+                    if (isForwarding) return;
+                    setForwardTargetMsgs([]);
+                    setForwardingTargets(new Set());
+                    setForwardSearchTerm("");
+                  }}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
+                <button
+                  type="button"
+                  onClick={executeForwardMessage}
+                  disabled={forwardingTargets.size === 0 || isForwarding}
+                  className={`px-5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+                    forwardingTargets.size > 0 && !isForwarding
+                      ? "bg-[#334155] hover:bg-slate-800 text-white shadow-sm cursor-pointer"
+                      : "bg-slate-200 text-slate-400 cursor-not-allowed"
+                  }`}
+                >
+                  {isForwarding ? (
+                    <>
+                      <FaSpinner size={11} className="animate-spin" />
+                      <span>Forwarding...</span>
+                    </>
+                  ) : (
+                    <>
+                      <FaPaperPlane size={11} />
+                      <span>Forward{forwardingTargets.size > 0 ? ` (${forwardingTargets.size})` : ""}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+
+        {/* ── MESSAGE INFO PANEL (WhatsApp-style Read / Delivered Receipts) ── */}
+        {infoTargetMsg && (
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-[999]"
+            onClick={() => { setInfoTargetMsg(null); setMessageInfoData(null); }}
+          >
+            <motion.div
+              initial={{ scale: 0.96, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.96, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl shadow-2xl max-w-md w-full border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]"
+            >
+              {/* Header */}
+              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-white">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => { setInfoTargetMsg(null); setMessageInfoData(null); }}
+                    className="p-1.5 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+                    title="Close"
+                  >
+                    <FaTimes size={15} />
+                  </button>
+                  <h3 className="text-sm font-black text-slate-800">Message info</h3>
+                </div>
+                {isLoadingMessageInfo && (
+                  <FaSpinner size={12} className="animate-spin text-slate-400" />
+                )}
+              </div>
+
+              {/* Message Preview Strip */}
+              <div className="px-5 py-4 bg-[#F8FAFC] chat-bubbles-wallpaper border-b border-slate-200 flex justify-end">
+                <div className="bg-[#E2E8F0] text-slate-900 border border-slate-300/80 rounded-2xl rounded-tr-none px-4 py-2.5 shadow-xs max-w-[85%]">
+                  {infoTargetMsg.replyTo && (infoTargetMsg.replyTo.message || infoTargetMsg.replyTo.attachmentLabel || infoTargetMsg.replyTo.senderName) && (
+                    <div className="mb-1.5 px-2.5 py-1 rounded-lg border-l-2 border-[#334155] bg-white/75">
+                      <p className="text-[10px] font-bold text-[#334155] truncate">
+                        {infoTargetMsg.replyTo.senderName || "Message"}
+                      </p>
+                      <p className="text-[11px] text-slate-600 truncate">
+                        {infoTargetMsg.replyTo.message || infoTargetMsg.replyTo.attachmentLabel || "Attachment"}
+                      </p>
+                    </div>
+                  )}
+                  <p className="text-sm font-normal leading-relaxed whitespace-pre-wrap break-words">
+                    {infoTargetMsg.message?.trim() || getAttachmentLabel(infoTargetMsg.attachments || []) || "Attachment"}
+                  </p>
+                  <div className="flex items-center justify-end gap-1.5 mt-1 text-[#334155]/80">
+                    <span className="text-[10px] font-medium">
+                      {formatTimeWithAmPm(infoTargetMsg.createdAt)}
+                    </span>
+                    <FaCheckDouble
+                      className={`text-[11px] ${
+                        (messageInfoData?.isGroup
+                          ? (messageInfoData?.readBy?.length || 0) > 0
+                          : (messageInfoData?.isRead || infoTargetMsg.isRead))
+                          ? "text-sky-600"
+                          : "opacity-45"
+                      }`}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Receipt Details Body */}
+              <div className="flex-1 overflow-y-auto bg-white custom-scrollbar">
+                {messageInfoData?.isGroup ? (
+                  <div className="divide-y divide-slate-100">
+                    {[
+                      {
+                        key: "readBy",
+                        title: "Read by",
+                        iconColor: "text-sky-600",
+                        list: messageInfoData.readBy || [],
+                        emptyText: "Not read by anyone yet",
+                        timeField: "readAt",
+                        remainingCount: (messageInfoData.deliveredTo || []).length,
+                      },
+                      {
+                        key: "deliveredTo",
+                        title: "Delivered to",
+                        iconColor: "text-slate-400",
+                        list: messageInfoData.deliveredTo || [],
+                        emptyText: "All members have read this message",
+                        timeField: "deliveredAt",
+                        remainingCount: 0,
+                      },
+                    ].map((section) => (
+                      <div key={section.key} className="px-5 py-4 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <FaCheckDouble size={13} className={section.iconColor} />
+                            <span className="text-xs font-bold text-slate-700">{section.title}</span>
+                          </div>
+                          {section.list.length > 0 && (
+                            <span className="text-[11px] font-semibold text-slate-400">
+                              {section.list.length}
+                            </span>
+                          )}
+                        </div>
+
+                        {section.list.length === 0 ? (
+                          <p className="text-xs text-slate-400 pl-5">{section.emptyText}</p>
+                        ) : (
+                          <div className="space-y-3">
+                            {section.list.map((member) => {
+                              const imgSrc = getAvatarImage(member);
+                              const metaText = member.positionName || member.employeeId || member.department || "";
+                              return (
+                                <div key={member.userId} className="flex items-center justify-between gap-3">
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    <div className="w-9 h-9 rounded-full bg-[#E2E8F0] text-[#334155] flex items-center justify-center text-xs font-bold flex-shrink-0 overflow-hidden border border-slate-200">
+                                      {imgSrc ? (
+                                        <img
+                                          src={imgSrc}
+                                          alt={member.name || "Member"}
+                                          className="w-full h-full object-cover"
+                                          onError={(e) => {
+                                            e.currentTarget.style.display = "none";
+                                            if (e.currentTarget.nextElementSibling) {
+                                              e.currentTarget.nextElementSibling.style.display = "flex";
+                                            }
+                                          }}
+                                        />
+                                      ) : null}
+                                      <span className={imgSrc ? "hidden" : "flex items-center justify-center w-full h-full uppercase"}>
+                                        {getInitials(member)}
+                                      </span>
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-bold text-slate-800 truncate">
+                                        {member.name || "Member"}
+                                      </p>
+                                      <p className="text-[11px] text-slate-500">
+                                        {formatMessageInfoTime(member[section.timeField] || infoTargetMsg.createdAt)}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  {metaText && (
+                                    <span className="text-[11px] text-slate-400 truncate max-w-[130px] flex-shrink-0">
+                                      {metaText}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {section.key === "readBy" && section.remainingCount > 0 && (
+                          <p className="text-[11px] font-medium text-slate-500 pt-1">
+                            {section.remainingCount} remaining
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-5 space-y-5">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2.5">
+                        <FaCheckDouble size={13} className="text-sky-600" />
+                        <span className="text-xs font-bold text-slate-800">Read</span>
+                      </div>
+                      <p className="text-xs text-slate-500 pl-6">
+                        {messageInfoData?.readAt
+                          ? formatMessageInfoTime(messageInfoData.readAt)
+                          : (messageInfoData?.isRead || infoTargetMsg.isRead)
+                          ? "Read"
+                          : "-"}
+                      </p>
+                    </div>
+
+                    <div className="border-t border-slate-100" />
+
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2.5">
+                        <FaCheckDouble size={13} className="text-slate-400" />
+                        <span className="text-xs font-bold text-slate-800">Delivered</span>
+                      </div>
+                      <p className="text-xs text-slate-500 pl-6">
+                        {formatMessageInfoTime(messageInfoData?.deliveredAt || infoTargetMsg.createdAt)}
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             </motion.div>
           </div>

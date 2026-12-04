@@ -18,6 +18,7 @@ import Resignation from "../models/Resignation.js";
 import Notice from "../models/Notice.js";
 import Shift from "../models/shiftModel.js";
 import Holiday from "../models/Holiday.js";
+import { resolveShiftTimingsForDate } from "../utils/shiftTimingUtils.js";
 import Rule from "../models/Rule.js";
 import PayrollRecord from "../models/PayrollRecord.js";
 import LiveTracking from "../models/LiveTrackingModel.js";
@@ -79,9 +80,10 @@ export const adminGetDashboardSummary = async (args, loggedAdmin) => {
       if (!isLate) {
         const empShift = shiftMap[doc.employeeId] || { shiftStartTime: "09:00", lateGracePeriod: 15 };
         try {
+          const effectiveTimings = resolveShiftTimingsForDate(empShift, todayStr);
           const punchDate = new Date(today.punchIn);
           const istTimeStr = punchDate.toLocaleTimeString("en-US", {
-            timeZone: "Asia/Kolkata",
+            timeZone: effectiveTimings.timezone || "Asia/Kolkata",
             hour: "2-digit",
             minute: "2-digit",
             hour12: false,
@@ -90,9 +92,8 @@ export const adminGetDashboardSummary = async (args, loggedAdmin) => {
           if (pHour === 24) pHour = 0;
           const punchMinutes = pHour * 60 + pMin;
 
-          const [sHour, sMin] = (empShift.shiftStartTime || "09:00").split(":").map(Number);
-          const grace = empShift.lateGracePeriod !== undefined ? Number(empShift.lateGracePeriod) : 15;
-          const shiftMinutes = sHour * 60 + sMin + grace;
+          const [sHour, sMin] = (effectiveTimings.shiftStartTime || "09:00").split(":").map(Number);
+          const shiftMinutes = sHour * 60 + sMin + effectiveTimings.lateGracePeriod;
 
           if (punchMinutes > shiftMinutes) isLate = true;
         } catch (e) {}
@@ -312,9 +313,10 @@ export const adminGetLateEmployees = async (args, loggedAdmin) => {
       if (!isLate) {
         const empShift = shiftMap[doc.employeeId] || { shiftStartTime: "09:00", lateGracePeriod: 15 };
         try {
+          const effectiveTimings = resolveShiftTimingsForDate(empShift, todayStr);
           const punchDate = new Date(day.punchIn);
           const istTimeStr = punchDate.toLocaleTimeString("en-US", {
-            timeZone: "Asia/Kolkata",
+            timeZone: effectiveTimings.timezone || "Asia/Kolkata",
             hour: "2-digit",
             minute: "2-digit",
             hour12: false,
@@ -323,9 +325,8 @@ export const adminGetLateEmployees = async (args, loggedAdmin) => {
           if (pHour === 24) pHour = 0;
           const punchMinutes = pHour * 60 + pMin;
 
-          const [sHour, sMin] = (empShift.shiftStartTime || "09:00").split(":").map(Number);
-          const grace = empShift.lateGracePeriod !== undefined ? Number(empShift.lateGracePeriod) : 15;
-          const shiftMinutes = sHour * 60 + sMin + grace;
+          const [sHour, sMin] = (effectiveTimings.shiftStartTime || "09:00").split(":").map(Number);
+          const shiftMinutes = sHour * 60 + sMin + effectiveTimings.lateGracePeriod;
 
           if (punchMinutes > shiftMinutes) {
             isLate = true;
@@ -592,8 +593,9 @@ export const adminGetShifts = async (args, loggedAdmin) => {
   if (shifts.length > 0) {
     shiftSummaryText = "\n\n" + shifts.slice(0, 6).map((s) => {
       const name = s.employeeName || s.shiftName || (s.employeeId ? `Shift for ${s.employeeId}` : "General Shift");
-      const start = s.shiftStartTime || s.startTime || "09:00";
-      const end = s.shiftEndTime || s.endTime || "18:00";
+      const effective = resolveShiftTimingsForDate(s);
+      const start = effective.shiftStartTime || s.startTime || "09:00";
+      const end = effective.shiftEndTime || s.endTime || "18:00";
       const grace = s.lateGracePeriod !== undefined ? s.lateGracePeriod : (s.gracePeriod !== undefined ? s.gracePeriod : 15);
       return `• **${name}** (${s.department || "General"}) — ${start} to ${end} (Grace: ${grace}m)`;
     }).join("\n");
@@ -610,18 +612,21 @@ export const adminGetShifts = async (args, loggedAdmin) => {
       title: "Shift Timings & Rules",
       data: {
         total: shifts.length,
-        shifts: shifts.map((s) => ({
-          id: s._id,
-          name: s.employeeName || s.shiftName || "General Shift",
-          employeeId: s.employeeId || "ALL",
-          department: s.department || "General",
-          role: s.role || "All Roles",
-          startTime: s.shiftStartTime || s.startTime || "09:00",
-          endTime: s.shiftEndTime || s.endTime || "18:00",
-          gracePeriod: s.lateGracePeriod !== undefined ? s.lateGracePeriod : (s.gracePeriod !== undefined ? s.gracePeriod : 15),
-          fullDayHours: s.fullDayHours || 9,
-          isActive: s.isActive !== false,
-        })),
+        shifts: shifts.map((s) => {
+          const effective = resolveShiftTimingsForDate(s);
+          return {
+            id: s._id,
+            name: s.employeeName || s.shiftName || "General Shift",
+            employeeId: s.employeeId || "ALL",
+            department: s.department || "General",
+            role: s.role || "All Roles",
+            startTime: effective.shiftStartTime || s.startTime || "09:00",
+            endTime: effective.shiftEndTime || s.endTime || "18:00",
+            gracePeriod: s.lateGracePeriod !== undefined ? s.lateGracePeriod : (s.gracePeriod !== undefined ? s.gracePeriod : 15),
+            fullDayHours: s.fullDayHours || 9,
+            isActive: s.isActive !== false,
+          };
+        }),
       },
     },
   };

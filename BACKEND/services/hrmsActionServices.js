@@ -18,6 +18,7 @@ import FieldWorkTrip from "../models/FieldWorkTrip.js";
 import Message from "../models/Message.js";
 import AttendanceRequest from "../models/AttendanceRequest.js";
 import nodemailer from "nodemailer";
+import { resolveShiftTimingsForDate } from "../utils/shiftTimingUtils.js";
 
 /* ===============================================================
    SMTP TRANSPORTER
@@ -475,10 +476,11 @@ export const servicePunchIn = async ({ loggedUser, date, note = "", latitude = n
   let lateByMinutes = 0;
 
   try {
-    const [shiftHour, shiftMin] = (shift.shiftStartTime || "09:30").split(":").map(Number);
+    const effectiveTimings = resolveShiftTimingsForDate(shift, now);
+    const [shiftHour, shiftMin] = (effectiveTimings.shiftStartTime || "09:30").split(":").map(Number);
     const punchDate = new Date(now);
     const istTimeStr = punchDate.toLocaleTimeString("en-US", {
-      timeZone: "Asia/Kolkata",
+      timeZone: effectiveTimings.timezone || "Asia/Kolkata",
       hour: "2-digit",
       minute: "2-digit",
       hour12: false,
@@ -488,7 +490,7 @@ export const servicePunchIn = async ({ loggedUser, date, note = "", latitude = n
 
     const punchMinutes = pHour * 60 + pMin;
     const shiftMinutes = shiftHour * 60 + shiftMin;
-    const graceMinutes = shift.lateGracePeriod !== undefined ? Number(shift.lateGracePeriod) : 15;
+    const graceMinutes = effectiveTimings.lateGracePeriod;
 
     if (punchMinutes > (shiftMinutes + graceMinutes)) {
       loginStatus = "LATE";

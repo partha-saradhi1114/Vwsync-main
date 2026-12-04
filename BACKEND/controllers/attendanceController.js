@@ -1,7 +1,8 @@
 // --- START OF FILE controllers/attendanceController.js ---
 
 import Attendance from "../models/Attendance.js"; // Updated import name
-import Shift from "../models/shiftModel.js"; 
+import Shift from "../models/shiftModel.js";
+import { resolveShiftTimingsForDate } from "../utils/shiftTimingUtils.js";
 
 // ✅ HELPER: Get current time explicitly in Indian Standard Time (IST)
 const getCurrentIndianTime = () => {
@@ -52,11 +53,12 @@ export const punchIn = async (req, res) => {
     let lateByMinutes = 0;
 
     try {
-      const [shiftHour, shiftMin] = shift.shiftStartTime.split(':').map(Number);
+      const effectiveTimings = resolveShiftTimingsForDate(shift, today);
+      const [shiftHour, shiftMin] = effectiveTimings.shiftStartTime.split(':').map(Number);
       const shiftDate = new Date(indianTime);
       shiftDate.setHours(shiftHour, shiftMin, 0, 0);
 
-      const graceMinutes = shift.lateGracePeriod || 15;
+      const graceMinutes = effectiveTimings.lateGracePeriod;
       const lateCutoff = new Date(shiftDate.getTime() + graceMinutes * 60000);
 
       if (indianTime > lateCutoff) {

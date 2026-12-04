@@ -70,6 +70,10 @@ import { AuthContext } from "../../context/AuthContext";
 import Swal from "sweetalert2";
 import ImageCropModal from "../../EmployeePages/ImageCropModal";
 import ModalWrapper from "../../components/ModalWrapper";
+import {
+  resolveEmployeeLoginStatus,
+  resolveShiftWindowForDate,
+} from "../../utils/attendanceDateUtils";
 
 const getDeptRole = (emp) => {
   const exp = Array.isArray(emp.experienceDetails)
@@ -709,23 +713,11 @@ const SupportAdminDashboard = () => {
       );
     }
 
-    let status = todayLog.loginStatus || "ON_TIME";
-
-    if (shiftTimings?.shiftStartTime) {
-      const punchTime = new Date(todayLog.punchIn);
-
-      const [hour, minute] = shiftTimings.shiftStartTime
-        .split(":")
-        .map(Number);
-
-      const shiftTime = new Date(punchTime);
-      shiftTime.setHours(hour, minute, 0, 0);
-
-      const grace = Number(shiftTimings.lateGracePeriod || 15);
-      shiftTime.setMinutes(shiftTime.getMinutes() + grace);
-
-      status = punchTime > shiftTime ? "LATE" : "ON_TIME";
-    }
+    const status = resolveEmployeeLoginStatus(
+      todayLog.punchIn,
+      shiftTimings,
+      todayLog.loginStatus || "ON_TIME"
+    );
 
     return status === "ON_TIME" ? (
       <span className="px-3 py-1.5 rounded-full text-[10px] font-black tracking-wider uppercase border-2 bg-green-50 text-green-600 border-green-200 shadow-sm">
@@ -1436,8 +1428,8 @@ const SupportAdminDashboard = () => {
                           onClick={(e) => e.stopPropagation()}>
                           <h4 className="font-bold text-gray-800 border-b border-gray-100 pb-3 mb-3 uppercase text-[10px] tracking-wider">Assigned Shift</h4>
                           <div className="space-y-3 text-sm text-gray-700 font-medium max-h-80 overflow-y-auto custom-scrollbar pr-1">
-                            <div className="flex justify-between"><span>Start Time:</span> <span className="font-bold text-gray-900">{formatTimeDisplay(shiftTimings.shiftStartTime)}</span></div>
-                            <div className="flex justify-between"><span>End Time:</span> <span className="font-bold text-gray-900">{formatTimeDisplay(shiftTimings.shiftEndTime)}</span></div>
+                            <div className="flex justify-between"><span>Start Time:</span> <span className="font-bold text-gray-900">{formatTimeDisplay(resolveShiftWindowForDate(shiftTimings)?.startTime || shiftTimings.shiftStartTime)}</span></div>
+                            <div className="flex justify-between"><span>End Time:</span> <span className="font-bold text-gray-900">{formatTimeDisplay(resolveShiftWindowForDate(shiftTimings)?.endTime || shiftTimings.shiftEndTime)}</span></div>
 
                             <div className="flex justify-between bg-blue-50 p-2 rounded-lg border border-blue-100 mt-2"><span>Required:</span> <span className="font-bold text-blue-700">{getTargetWorkHours()}</span></div>
                             <div className="flex justify-between text-[11px] text-gray-500"><span>Min Half Day:</span> <span>{getTargetHalfDayHours()}</span></div>

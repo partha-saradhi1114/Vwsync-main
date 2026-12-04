@@ -6,6 +6,7 @@ import SupportAdmin from '../models/supportAdminModel.js';
 import Company from '../models/CompanyModel.js';
 import { protect } from "../controllers/authController.js";
 import { onlyAdmin } from "../middleware/roleMiddleware.js";
+import { syncShiftStartEndFromDailyTimings } from "../utils/shiftTimingUtils.js";
 
 const router = express.Router();
 router.use(protect);
@@ -50,7 +51,8 @@ const resolveShiftCandidate = async (candidateId, adminId) => {
 router.post('/create', onlyAdmin, async (req, res) => {
   try {
     const parentAdminId = req.user.role === "support-admin" ? req.user.adminId : req.user._id;
-    const { employeeId, ...shiftData } = req.body;
+    const { employeeId, ...rawShiftData } = req.body;
+    const shiftData = syncShiftStartEndFromDailyTimings(rawShiftData);
     const cleanId = String(employeeId || "").trim();
 
     const candidate = await resolveShiftCandidate(cleanId, parentAdminId);
@@ -184,7 +186,7 @@ router.post('/bulk-create', onlyAdmin, async (req, res) => {
       if (!candidate) return;
 
       const updateData = {
-        ...shiftData,
+        ...syncShiftStartEndFromDailyTimings(shiftData),
         adminId: parentAdminId,
         companyId: candidate.companyId,
         employeeName: candidate.employeeName,

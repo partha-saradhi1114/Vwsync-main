@@ -73,6 +73,9 @@ import {
   isDateBeforeJoining,
   resolveEmployeeDayStatus,
   resolveEmployeeLoginStatus,
+  formatISTDateStr,
+  findPreviousMissedPunchOutLog,
+  resolveShiftWindowForDate,
 } from "../utils/attendanceDateUtils";
 
 
@@ -490,37 +493,42 @@ const EmployeeDashboard = () => {
       const data = await getAttendanceForEmployee(empId);
       const attendanceData = Array.isArray(data) ? data : (data.data || []);
       setAttendance(attendanceData);
-      const todayStr = new Date().toISOString().split("T")[0];
+      const todayStr = formatISTDateStr(new Date());
       const todayEntry = attendanceData.find((d) => d.date === todayStr);
       setTodayLog(todayEntry || null);
     } catch (err) { console.error("Attendance fetch error:", err); }
   }, []);
 
-  // ✅ UPDATED: Fetch request status from backend
+  // ✅ UPDATED: Walk back across Week Offs / Holidays / Approved Leaves to catch missed punch-outs
   useEffect(() => {
-    if (attendance.length > 0) {
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      const yesterdayStr = yesterday.toISOString().split("T")[0];
+    let cancelled = false;
 
-      const prevLog = attendance.find(a => a.date === yesterdayStr);
+    if (attendance.length > 0 && user?.employeeId) {
+      const prevLog = findPreviousMissedPunchOutLog(attendance, {
+        weeklyOffDays: shiftTimings?.weeklyOffDays || [0],
+        holidays,
+        leaves,
+      });
 
-      if (prevLog && prevLog.punchIn && !prevLog.punchOut) {
-        setReqData(prev => ({ ...prev, date: yesterdayStr }));
+      if (prevLog) {
+        const missedDateStr = prevLog.date;
+        setReqData((prev) => ({ ...prev, date: missedDateStr }));
+        setMissedPunchLog(prevLog);
 
-        // Fetch status dynamically from backend
         const fetchStatus = async () => {
           try {
             const { data } = await api.get("/api/punchoutreq/status", {
-              params: { employeeId: user.employeeId, date: yesterdayStr }
+              params: { employeeId: user.employeeId, date: missedDateStr }
             });
+            if (cancelled) return;
             if (data.found) {
               setMissedPunchRequestStatus(data.status);
               // ✅ FIX: If approved, reload attendance so punchOut gets populated
               // and missedPunchLog clears automatically on next cycle
               if (data.status === "Approved") {
+                setMissedPunchLog(null);
                 await loadAttendance(user.employeeId);
-                return; // attendance reload will re-trigger this effect and clear missedPunchLog
+                return;
               }
             } else {
               setMissedPunchRequestStatus(null);
@@ -528,17 +536,18 @@ const EmployeeDashboard = () => {
           } catch (error) {
             console.error("Failed to check request status:", error);
           }
-          // Only set missedPunchLog if status is NOT Approved
-          setMissedPunchLog(prevLog);
         };
         fetchStatus();
-
       } else {
         setMissedPunchLog(null);
         setMissedPunchRequestStatus(null);
       }
     }
-  }, [attendance, user.employeeId]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [attendance, user?.employeeId, shiftTimings, holidays, leaves, loadAttendance]);
 
   // ✅ OPTIMIZED BOOTSTRAP: Critical first, background second
   useEffect(() => {
@@ -1274,18 +1283,9 @@ const EmployeeDashboard = () => {
 
   const shouldShowCorrectionButton = () => {
     if (!todayLog?.punchIn) return false;
-    let status = "ON_TIME";
-
-    if (shiftTimings) {
-      const punchTime = new Date(todayLog.punchIn);
-      const [sHour, sMin] = shiftTimings.shiftStartTime.split(':').map(Number);
-      const shiftTime = new Date(punchTime);
-      shiftTime.setHours(sHour, sMin, 0, 0);
-      const grace = shiftTimings.lateGracePeriod || 15;
-      shiftTime.setMinutes(shiftTime.getMinutes() + grace);
-
-      if (punchTime > shiftTime) status = "LATE";
-    }
+    const status = shiftTimings
+      ? resolveEmployeeLoginStatus(todayLog.punchIn, shiftTimings, todayLog.loginStatus)
+      : todayLog.loginStatus || "ON_TIME";
 
     const req = todayLog?.lateCorrectionRequest;
     const isPending = req?.hasRequest && req?.status === "PENDING";
@@ -1640,8 +1640,8 @@ const EmployeeDashboard = () => {
                         onClick={(e) => e.stopPropagation()}>
                         <h4 className="font-bold text-gray-800 border-b border-gray-100 pb-3 mb-3 uppercase text-[10px] tracking-wider">Assigned Shift</h4>
                         <div className="space-y-3 text-sm text-gray-700 font-medium max-h-80 overflow-y-auto custom-scrollbar pr-1">
-                          <div className="flex justify-between"><span>Start Time:</span> <span className="font-bold text-gray-900">{formatTimeDisplay(shiftTimings.shiftStartTime)}</span></div>
-                          <div className="flex justify-between"><span>End Time:</span> <span className="font-bold text-gray-900">{formatTimeDisplay(shiftTimings.shiftEndTime)}</span></div>
+                          <div className="flex justify-between"><span>Start Time:</span> <span className="font-bold text-gray-900">{formatTimeDisplay(resolveShiftWindowForDate(shiftTimings)?.startTime || shiftTimings.shiftStartTime)}</span></div>
+                          <div className="flex justify-between"><span>End Time:</span> <span className="font-bold text-gray-900">{formatTimeDisplay(resolveShiftWindowForDate(shiftTimings)?.endTime || shiftTimings.shiftEndTime)}</span></div>
 
                           <div className="flex justify-between bg-blue-50 p-2 rounded-lg border border-blue-100 mt-2"><span>Required:</span> <span className="font-bold text-blue-700">{calculatedTargetHours}</span></div>
                           <div className="flex justify-between text-[11px] text-gray-500"><span>Min Half Day:</span> <span>{getTargetHalfDayHours()}</span></div>

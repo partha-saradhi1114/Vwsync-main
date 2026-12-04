@@ -7,6 +7,7 @@ import api, {
   getAllShifts
 } from "../api";
 import ModalWrapper from "../components/ModalWrapper";
+import { resolveEmployeeLoginStatus } from "../utils/attendanceDateUtils";
 import {
   FaClock,
   FaCheckCircle,
@@ -95,28 +96,11 @@ const LiveTimer = ({ startTime }) => {
 };
 
 // Calculate login status
-const calculateLoginStatus = (punchInTime, shiftData, apiStatus) => { 
-  if (!punchInTime) return { status: "--", isLate: false }; 
-  if (shiftData && shiftData.shiftStartTime) { 
-    try { 
-      const punchDate = new Date(punchInTime); 
-      const istOptions = { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false };
-      const istTimeStr = punchDate.toLocaleTimeString('en-US', istOptions);
-      let [pIstHour, pIstMin] = istTimeStr.split(':').map(Number);
-      if (pIstHour === 24) pIstHour = 0;
-      const punchMinutes = pIstHour * 60 + pIstMin;
-
-      const [sHour, sMin] = shiftData.shiftStartTime.split(':').map(Number); 
-      const grace = shiftData.lateGracePeriod !== undefined ? Number(shiftData.lateGracePeriod) : 15; 
-      const shiftMinutes = sHour * 60 + sMin + grace;
-
-      if (punchMinutes > shiftMinutes) return { status: "LATE", isLate: true }; 
-      return { status: "ON TIME", isLate: false }; 
-    } catch (e) { 
-      console.error("Date calc error", e); 
-    } 
-  } 
-  return { status: apiStatus || "ON TIME", isLate: apiStatus === "LATE" }; 
+const calculateLoginStatus = (punchInTime, shiftData, apiStatus) => {
+  if (!punchInTime) return { status: "--", isLate: false };
+  const resolved = resolveEmployeeLoginStatus(punchInTime, shiftData, apiStatus);
+  const isLate = resolved === "LATE";
+  return { status: isLate ? "LATE" : "ON TIME", isLate };
 };
 
 // --- Components ---

@@ -7,6 +7,11 @@ import {
   isCountedAsPresent,
   resolveEmployeeDayStatus,
   resolveEmployeeLoginStatus,
+  formatISTDateStr,
+  findPreviousMissedPunchOutLog,
+  resolveAdminWorkedStatus,
+  deriveShiftStartEndFromDailyTimings,
+  resolveShiftWindowForDate,
 } from "../src/utils/attendanceDateUtils";
 
 describe("attendanceDateUtils", () => {
@@ -208,6 +213,141 @@ describe("attendanceDateUtils", () => {
       expect(resolveEmployeeLoginStatus(null, shift10amZeroGrace, "LATE")).toBe("--");
       expect(resolveEmployeeLoginStatus("2026-11-11T04:20:56.678Z", null, "LATE")).toBe("LATE");
       expect(resolveEmployeeLoginStatus("2026-11-11T04:20:56.678Z", null, "NOT_APPLICABLE")).toBe("ON_TIME");
+    });
+  });
+
+  describe("formatISTDateStr", () => {
+    it("formats UTC late-night timestamps into the next IST calendar date", () => {
+      // 2026-12-06T20:00:00Z is 2026-12-07 01:30 AM IST
+      expect(formatISTDateStr(new Date("2026-12-06T20:00:00.000Z"))).toBe("2026-12-07");
+    });
+  });
+
+  describe("findPreviousMissedPunchOutLog", () => {
+    // Monday Dec 7, 2026 (04:30 AM IST = Dec 6 23:00Z)
+    const mondayMorningIST = new Date("2026-12-06T23:00:00.000Z");
+
+    it("detects Saturday missed punch-out on Monday when Sunday is a Week Off", () => {
+      const attendance = [
+        { date: "2026-12-05", punchIn: "2026-12-05T04:30:00.000Z", punchOut: null },
+      ];
+      const missed = findPreviousMissedPunchOutLog(attendance, {
+        weeklyOffDays: [0],
+        referenceDate: mondayMorningIST,
+      });
+      expect(missed?.date).toBe("2026-12-05");
+    });
+
+    it("skips consecutive Week Off + Holiday / Approved Leave gaps to catch earlier missed punch-out", () => {
+      const attendance = [
+        { date: "2026-12-04", punchIn: "2026-12-04T04:30:00.000Z", punchOut: null },
+      ];
+      // Sat Dec 5 = Holiday, Sun Dec 6 = Week Off
+      const missed = findPreviousMissedPunchOutLog(attendance, {
+        weeklyOffDays: [0],
+        holidays: [{ startDate: "2026-12-05", endDate: "2026-12-05" }],
+        referenceDate: mondayMorningIST,
+      });
+      expect(missed?.date).toBe("2026-12-04");
+    });
+
+    it("stops at closed Saturday and does NOT resurrect older month-ago unclosed records", () => {
+      const attendance = [
+        { date: "2026-11-07", punchIn: "2026-11-07T04:34:00.000Z", punchOut: null },
+        {
+          date: "2026-12-05",
+          punchIn: "2026-12-05T04:30:00.000Z",
+          punchOut: "2026-12-05T13:30:00.000Z",
+        },
+      ];
+      const missed = findPreviousMissedPunchOutLog(attendance, {
+        weeklyOffDays: [0],
+        referenceDate: mondayMorningIST,
+      });
+      expect(missed).toBeNull();
+    });
+
+    it("stops when previous working day was a plain absent day (no log, not weekoff/holiday/leave)", () => {
+      const attendance = [
+        { date: "2026-12-04", punchIn: "2026-12-04T04:30:00.000Z", punchOut: null },
+      ];
+      // Sat Dec 5 had no log and wasn't weekoff/holiday/leave
+      const missed = findPreviousMissedPunchOutLog(attendance, {
+        weeklyOffDays: [0],
+        referenceDate: mondayMorningIST,
+      });
+      expect(missed).toBeNull();
+    });
+  });
+
+  describe("resolveAdminWorkedStatus", () => {
+    const refToday = new Date("2026-12-04T06:00:00.000Z"); // 2026-12-04 IST
+
+    it("returns 'Missed Punch Out' for past dates missing punchOut and 'Working..' only for today", () => {
+      expect(
+        resolveAdminWorkedStatus("2026-11-07T04:34:00.000Z", null, "WORKING", 9, 4.5, "2026-11-07", refToday)
+      ).toBe("Missed Punch Out");
+      expect(
+        resolveAdminWorkedStatus("2026-12-04T04:30:00.000Z", null, "WORKING", 9, 4.5, "2026-12-04", refToday)
+      ).toBe("Working..");
+    });
+  });
+
+  describe("dailyTimings shift resolution & login status", () => {
+    const jayasriShift = {
+      shiftStartTime: "09:30:00",
+      shiftEndTime: "18:30:00",
+      lateGracePeriod: 15,
+      weeklyOffDays: [0],
+      timezone: "Asia/Kolkata",
+      dailyTimings: [
+        { day: 0, startTime: "10:00:00", endTime: "18:00:00" },
+        { day: 1, startTime: "10:00:00", endTime: "18:00:00" },
+        { day: 5, startTime: "10:00:00", endTime: "18:00:00" },
+        { day: 6, startTime: "11:00:00", endTime: "17:00:00" },
+      ],
+    };
+
+    it("evaluates Jayasri's 09:53 AM IST punch-in on Friday 2026-12-04 as ON_TIME using Friday dailyTimings", () => {
+      // 2026-12-04T04:23:35.464Z === 09:53:35 AM IST on Friday (day 5)
+      expect(
+        resolveEmployeeLoginStatus("2026-12-04T04:23:35.464Z", jayasriShift, "LATE")
+      ).toBe("ON_TIME");
+    });
+
+    it("marks LATE when punching in past the day-specific dailyTimings + grace", () => {
+      // 10:20 AM IST = 04:50:00Z on Friday (10:00 + 15m grace = 10:15 cutoff)
+      expect(
+        resolveEmployeeLoginStatus("2026-12-04T04:50:00.000Z", jayasriShift, "ON_TIME")
+      ).toBe("LATE");
+    });
+
+    it("resolves per-day startTime/endTime in shift timezone and falls back cleanly for legacy shifts", () => {
+      const saturdayWin = resolveShiftWindowForDate(jayasriShift, new Date("2026-12-05T05:00:00.000Z"));
+      expect(saturdayWin.weekday).toBe(6);
+      expect(saturdayWin.startTime).toBe("11:00:00");
+      expect(saturdayWin.endTime).toBe("17:00:00");
+
+      const legacyWin = resolveShiftWindowForDate(
+        { shiftStartTime: "09:00", shiftEndTime: "18:00", lateGracePeriod: 10 },
+        new Date("2026-12-04T05:00:00.000Z")
+      );
+      expect(legacyWin.startTime).toBe("09:00");
+      expect(legacyWin.endTime).toBe("18:00");
+      expect(legacyWin.lateGracePeriod).toBe(10);
+    });
+
+    it("derives synced shiftStartTime and shiftEndTime from Monday or first non-weekoff working day", () => {
+      const synced = deriveShiftStartEndFromDailyTimings(
+        jayasriShift.dailyTimings,
+        jayasriShift.weeklyOffDays,
+        "09:30:00",
+        "18:30:00"
+      );
+      expect(synced).toEqual({ shiftStartTime: "10:00:00", shiftEndTime: "18:00:00" });
+
+      const emptyDaily = deriveShiftStartEndFromDailyTimings([], [0], "09:00", "18:00");
+      expect(emptyDaily).toEqual({ shiftStartTime: "09:00", shiftEndTime: "18:00" });
     });
   });
 });

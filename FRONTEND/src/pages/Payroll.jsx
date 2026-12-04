@@ -41,6 +41,7 @@ import {
   bulkSavePayrollOverrides,
   bulkDeletePayrollOverrides
 } from '../api';
+import { resolveEmployeeLoginStatus } from '../utils/attendanceDateUtils';
 
 // --- DEFAULT RULES ---
 const DEFAULT_RULES = {
@@ -147,29 +148,8 @@ const getWorkedStatus = (punchIn, punchOut, status, fullDayThreshold = 9, halfDa
   return "Absent";
 };
 
-const calculateLoginStatus = (punchInTime, shiftData, apiStatus) => { 
-  if (!punchInTime) return "--"; 
-  if (shiftData && shiftData.shiftStartTime) { 
-    try { 
-      const punchDate = new Date(punchInTime); 
-      const istOptions = { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false };
-      const istTimeStr = punchDate.toLocaleTimeString('en-US', istOptions);
-      let [pIstHour, pIstMin] = istTimeStr.split(':').map(Number);
-      if (pIstHour === 24) pIstHour = 0;
-      const punchMinutes = pIstHour * 60 + pIstMin;
-
-      const [sHour, sMin] = shiftData.shiftStartTime.split(':').map(Number); 
-      const grace = shiftData.lateGracePeriod !== undefined ? Number(shiftData.lateGracePeriod) : 15; 
-      const shiftMinutes = sHour * 60 + sMin + grace;
-
-      if (punchMinutes > shiftMinutes) return "LATE"; 
-      return "ON_TIME"; 
-    } catch (e) { 
-      console.error("Date calc error", e); 
-    } 
-  } 
-  return apiStatus || "ON_TIME"; 
-};
+const calculateLoginStatus = (punchInTime, shiftData, apiStatus) =>
+  resolveEmployeeLoginStatus(punchInTime, shiftData, apiStatus);
 
 // ✅ Get total days in the month
 const getTotalDaysInMonth = (year, month) => {
@@ -4128,7 +4108,9 @@ const PayrollManagement = () => {
         fullDayHours: s.fullDayHours || 9,
         halfDayHours: s.halfDayHours || 4.5,
         shiftStartTime: s.shiftStartTime,
-        lateGracePeriod: s.lateGracePeriod || 15
+        lateGracePeriod: s.lateGracePeriod || 15,
+        dailyTimings: s.dailyTimings,
+        timezone: s.timezone
       };
     });
 

@@ -12,6 +12,8 @@ import {
   isCountedAsPresent,
   isDateBeforeJoining,
   normalizeJoiningDateStr,
+  resolveAdminWorkedStatus,
+  resolveEmployeeLoginStatus,
 } from "../utils/attendanceDateUtils";
 
 const SOCKET_URL =
@@ -27,7 +29,8 @@ const formatDateDMY = (dateInput) => { if (!dateInput) return "--"; const date =
 const getShiftDurationInHours = (startTime, endTime) => { if (!startTime || !endTime) return 9; const [startH, startM] = startTime.split(':').map(Number); const [endH, endM] = endTime.split(':').map(Number); let diffMinutes = (endH * 60 + endM) - (startH * 60 + startM); if (diffMinutes < 0) diffMinutes += 24 * 60; return Math.round((diffMinutes / 60) * 10) / 10; };
 const formatDecimalHours = (decimalHours) => { if (decimalHours === undefined || decimalHours === null || isNaN(decimalHours)) return "0h 0m"; const hours = Math.floor(decimalHours); const minutes = Math.round((decimalHours - hours) * 60); if (minutes === 0) return `${hours}h`; return `${hours}h ${minutes}m`; };
 const getCurrentRole = (employee) => { if (employee.currentRole) return employee.currentRole; if (employee && Array.isArray(employee.experienceDetails)) { const currentExp = employee.experienceDetails.find(exp => exp.lastWorkingDate === "Present"); return currentExp?.role || "N/A"; } return "N/A"; };
-const getWorkedStatus = (punchIn, punchOut, apiStatus, fullDayThreshold, halfDayThreshold) => { const statusUpper = (apiStatus || "").toUpperCase(); if (statusUpper === "LEAVE") return "Leave"; if (statusUpper === "HOLIDAY") return "Holiday"; if (statusUpper === "ABSENT" && !punchIn) return "Absent"; if (punchIn && !punchOut) return "Working.."; if (!punchIn) return "Absent"; const workedMilliseconds = new Date(punchOut) - new Date(punchIn); const workedHours = workedMilliseconds / (1000 * 60 * 60); if (workedHours >= fullDayThreshold) return "Full Day"; if (workedHours >= halfDayThreshold) return "Half Day"; return "Absent"; };
+const getWorkedStatus = (punchIn, punchOut, apiStatus, fullDayThreshold, halfDayThreshold, recordDateStr = null) =>
+  resolveAdminWorkedStatus(punchIn, punchOut, apiStatus, fullDayThreshold, halfDayThreshold, recordDateStr);
 const isEmployeeActive = (emp, resignedIds = new Set()) => {
   if (!emp) return false;
   if (emp.isActive === false) return false;
@@ -74,29 +77,8 @@ const LocationViewButton = ({ location }) => {
     </a>
   );
 };
-const calculateLoginStatus = (punchInTime, shiftData, apiStatus) => { 
-  if (!punchInTime) return "--"; 
-  if (shiftData && shiftData.shiftStartTime) { 
-    try { 
-      const punchDate = new Date(punchInTime); 
-      const istOptions = { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false };
-      const istTimeStr = punchDate.toLocaleTimeString('en-US', istOptions);
-      let [pIstHour, pIstMin] = istTimeStr.split(':').map(Number);
-      if (pIstHour === 24) pIstHour = 0;
-      const punchMinutes = pIstHour * 60 + pIstMin;
-
-      const [sHour, sMin] = shiftData.shiftStartTime.split(':').map(Number); 
-      const grace = shiftData.lateGracePeriod !== undefined ? Number(shiftData.lateGracePeriod) : 15; 
-      const shiftMinutes = sHour * 60 + sMin + grace;
-
-      if (punchMinutes > shiftMinutes) return "LATE"; 
-      return "ON_TIME"; 
-    } catch (e) { 
-      console.error("Date calc error", e); 
-    } 
-  } 
-  return apiStatus || "ON_TIME"; 
-};
+const calculateLoginStatus = (punchInTime, shiftData, apiStatus) =>
+  resolveEmployeeLoginStatus(punchInTime, shiftData, apiStatus);
 const normalizeDateStr = (dateInput) => { const d = new Date(dateInput); return d.toISOString().split('T')[0]; };
 const formatBreakDuration = (seconds) => { if (!seconds || seconds <= 0) return "0m 0s"; const h = Math.floor(seconds / 3600); const m = Math.floor((seconds % 3600) / 60); const s = Math.floor(seconds % 60); if (h > 0) return `${h}h ${m}m ${s}s`; return `${m}m ${s}s`; };
 const calcTotalBreakSeconds = (breakSessions) => { if (!Array.isArray(breakSessions) || breakSessions.length === 0) return 0; const now = new Date(); return breakSessions.reduce((total, brk) => { if (!brk.from) return total; const from = new Date(brk.from); const to = brk.to ? new Date(brk.to) : now; const diff = (to - from) / 1000; return total + (diff > 0 ? diff : 0); }, 0); };
@@ -369,7 +351,7 @@ const PerformanceModal = ({ isOpen, onClose, allEmployees, shiftsMap, holidays, 
             const isWeeklyOff = weeklyOffs.includes(d.getDay());
 
             if (record) {
-              const wStat = getWorkedStatus(record.punchIn, record.punchOut, record.status, adminFullDayHours, shift?.halfDayHours || 4.5);
+              const wStat = getWorkedStatus(record.punchIn, record.punchOut, record.status, adminFullDayHours, shift?.halfDayHours || 4.5, dateStr);
               if (record.punchIn) {
                 if (isCountedAsPresent(record.punchIn, wStat, record.status)) {
                   empStats.presentDays++;
@@ -638,7 +620,7 @@ const AttendanceDetailModal = ({ isOpen, onClose, employeeData, shiftsMap, holid
         punchIn = record.punchIn; punchOut = record.punchOut;
         displayTime = record.displayTime || "0h 0m 0s";
         loginStatus = calculateLoginStatus(record.punchIn, shift, record.loginStatus);
-        workedStatus = getWorkedStatus(record.punchIn, record.punchOut, record.status, adminFullDayHours, adminHalfDayHours);
+        workedStatus = getWorkedStatus(record.punchIn, record.punchOut, record.status, adminFullDayHours, adminHalfDayHours, dateStr);
         if (punchIn && punchOut) { actualWorkedHours = (new Date(punchOut) - new Date(punchIn)) / (1000 * 60 * 60); }
         if (workedStatus === "Absent") rowClass = "bg-red-50/30 hover:bg-red-50";
         else if (workedStatus === "Half Day") rowClass = "bg-yellow-50/30 hover:bg-yellow-50";
@@ -795,7 +777,7 @@ const AttendanceDetailModal = ({ isOpen, onClose, employeeData, shiftsMap, holid
                           <td className="px-6 py-4 text-gray-500 font-medium hidden lg:table-cell">{formatDecimalHours(item.shiftHours)}</td>
                           <td className="px-6 py-4 font-mono font-bold text-gray-700 hidden md:table-cell">{item.displayTime}</td>
                           <td className="px-6 py-4 hidden xl:table-cell">{item.loginStatus !== "--" && (<span className={`px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wide ${item.loginStatus === "LATE" ? "bg-red-50 text-red-700" : "bg-green-50 text-green-700"}`}>{item.loginStatus}</span>)}</td>
-                          <td className="px-4 sm:px-6 py-4 font-semibold"><span className={`px-2 sm:px-3 py-1 rounded-full text-[10px] sm:text-xs font-bold shadow-sm border ${item.workedStatus === "Full Day" ? "bg-green-50 text-green-700 border-green-100" : item.workedStatus === "Half Day" ? "bg-yellow-50 text-yellow-700 border-yellow-100" : item.isAbsent ? "bg-red-50 text-red-700 border-red-100" : "bg-gray-50 text-gray-600 border-gray-200"}`}>{item.workedStatus}</span></td>
+                          <td className="px-4 sm:px-6 py-4 font-semibold"><span className={`px-2 sm:px-3 py-1 rounded-full text-[10px] sm:text-xs font-bold shadow-sm border ${item.workedStatus === "Full Day" ? "bg-green-50 text-green-700 border-green-100" : item.workedStatus === "Half Day" ? "bg-yellow-50 text-yellow-700 border-yellow-100" : item.workedStatus === "Missed Punch Out" ? "bg-amber-50 text-amber-700 border-amber-200" : item.isAbsent ? "bg-red-50 text-red-700 border-red-100" : "bg-gray-50 text-gray-600 border-gray-200"}`}>{item.workedStatus}</span></td>
                         </tr>
                       ))) : (<tr><td colSpan="7" className="text-center p-10 text-gray-500 font-medium bg-white">No data for selected range.</td></tr>)}
                     </tbody>
@@ -811,7 +793,7 @@ const AttendanceDetailModal = ({ isOpen, onClose, employeeData, shiftsMap, holid
                           {formatDateDMY(item.date)}
                           <span className="ml-2 text-[10px] text-gray-400 font-medium uppercase">{new Date(item.date).toLocaleDateString('en-US', { weekday: 'short' })}</span>
                         </div>
-                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold shadow-sm border ${item.workedStatus === "Full Day" ? "bg-green-50 text-green-700 border-green-100" : item.workedStatus === "Half Day" ? "bg-yellow-50 text-yellow-700 border-yellow-100" : item.isAbsent ? "bg-red-50 text-red-700 border-red-100" : "bg-gray-50 text-gray-600 border-gray-200"}`}>{item.workedStatus}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold shadow-sm border ${item.workedStatus === "Full Day" ? "bg-green-50 text-green-700 border-green-100" : item.workedStatus === "Half Day" ? "bg-yellow-50 text-yellow-700 border-yellow-100" : item.workedStatus === "Missed Punch Out" ? "bg-amber-50 text-amber-700 border-amber-200" : item.isAbsent ? "bg-red-50 text-red-700 border-red-100" : "bg-gray-50 text-gray-600 border-gray-200"}`}>{item.workedStatus}</span>
                       </div>
                       <div className="grid grid-cols-2 gap-4 bg-white/50 p-2.5 rounded-xl border border-gray-100/50">
                         <div>
@@ -882,7 +864,7 @@ const AttendanceDetailModal = ({ isOpen, onClose, employeeData, shiftsMap, holid
                                 <td className="px-4 sm:px-6 py-3.5 font-medium text-gray-600">{day.punchOut ? new Date(day.punchOut).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "--"}</td>
                                 <td className="px-6 py-3.5 text-center hidden md:table-cell">{day.loginStatus !== "--" && (<span className={`px-2 py-1 rounded-md text-[10px] font-bold tracking-wide ${day.loginStatus === "LATE" ? "bg-red-50 text-red-600" : "bg-green-50 text-green-600"}`}>{day.loginStatus}</span>)}</td>
                                 <td className="px-6 py-3.5 text-right font-mono font-bold text-gray-700 hidden sm:table-cell">{day.displayTime || "0h 0m"}</td>
-                                <td className="px-4 sm:px-6 py-3.5"><span className={`px-2 sm:px-2.5 py-1 rounded-full font-bold text-[9px] sm:text-[10px] ${day.workedStatus === "Full Day" ? "bg-green-50 text-green-700 border border-green-100" : day.isAbsent ? "bg-red-50 text-red-700 border border-red-100" : "bg-gray-100 text-gray-600 border border-gray-200"}`}>{day.workedStatus}</span></td>
+                                <td className="px-4 sm:px-6 py-3.5"><span className={`px-2 sm:px-2.5 py-1 rounded-full font-bold text-[9px] sm:text-[10px] ${day.workedStatus === "Full Day" ? "bg-green-50 text-green-700 border border-green-100" : day.workedStatus === "Missed Punch Out" ? "bg-amber-50 text-amber-700 border border-amber-200" : day.isAbsent ? "bg-red-50 text-red-700 border border-red-100" : "bg-gray-100 text-gray-600 border border-gray-200"}`}>{day.workedStatus}</span></td>
                               </tr>
                             ))}
                           </tbody>
@@ -894,7 +876,7 @@ const AttendanceDetailModal = ({ isOpen, onClose, employeeData, shiftsMap, holid
                             <div key={dIdx} className={`p-4 space-y-2 ${day.rowClass}`}>
                               <div className="flex justify-between items-center">
                                 <div className="text-[11px] font-bold text-gray-700">{formatDateDMY(day.date)} <span className="ml-1 text-[9px] text-gray-400 uppercase">{new Date(day.date).toLocaleDateString('en-US', { weekday: 'short' })}</span></div>
-                                <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold shadow-sm ${day.workedStatus === "Full Day" ? "bg-green-50 text-green-700" : day.isAbsent ? "bg-red-50 text-red-700" : "bg-gray-100 text-gray-600"}`}>{day.workedStatus}</span>
+                                <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold shadow-sm ${day.workedStatus === "Full Day" ? "bg-green-50 text-green-700" : day.workedStatus === "Missed Punch Out" ? "bg-amber-50 text-amber-700 border border-amber-200" : day.isAbsent ? "bg-red-50 text-red-700" : "bg-gray-100 text-gray-600"}`}>{day.workedStatus}</span>
                               </div>
                               <div className="flex justify-between items-center text-[10px]">
                                 <div className="flex gap-3">
@@ -1459,7 +1441,7 @@ const AdminAttendance = () => {
       const workMode = employeeWorkModes[item.employeeId]?.currentEffectiveMode || 'WFO';
       return {
         ...item, employeeName: realName, assignedHours: adminFullDayHours,
-        workedStatus: getWorkedStatus(item.punchIn, item.punchOut, item.status, adminFullDayHours, adminHalfDayHours),
+        workedStatus: getWorkedStatus(item.punchIn, item.punchOut, item.status, adminFullDayHours, adminHalfDayHours, normalizeDateStr(item.date)),
         displayLoginStatus: calculateLoginStatus(item.punchIn, shift, item.loginStatus),
         workMode: workMode, isOnBreak: item.isOnBreak || false
       };
@@ -1498,7 +1480,7 @@ const AdminAttendance = () => {
       for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
         const dateStr = d.toISOString().split('T')[0]; const key = `${emp.employeeId}_${dateStr}`; const record = attendanceMap.get(key); const holidayObj = isHoliday(dateStr, holidays); const isWeeklyOff = weeklyOffs.includes(d.getDay());
         if (record) {
-          const wStat = getWorkedStatus(record.punchIn, record.punchOut, record.status, adminFullDayHours, shift?.halfDayHours || 4.5);
+          const wStat = getWorkedStatus(record.punchIn, record.punchOut, record.status, adminFullDayHours, shift?.halfDayHours || 4.5, dateStr);
           if (record.punchIn) { if (isCountedAsPresent(record.punchIn, wStat, record.status)) stats.presentDays++; if (calculateLoginStatus(record.punchIn, shift, record.loginStatus) === 'LATE') stats.lateDays++; else stats.onTimeDays++; }
           if (wStat === "Full Day") stats.fullDays++; else if (wStat === "Half Day") stats.halfDays++; else if (record.status === "ABSENT" || wStat.includes("Absent")) stats.absentDays++;
         } else if (!holidayObj && !isWeeklyOff && !isDateBeforeJoining(dateStr, joiningDateStr)) stats.absentDays++;
@@ -1544,7 +1526,7 @@ const AdminAttendance = () => {
         employeeName: empNameMap[item.employeeId] || item.employeeName,
         assignedHours: shiftsMap[item.employeeId]?.fullDayHours || 9,
         displayLoginStatus: calculateLoginStatus(item.punchIn, shiftsMap[item.employeeId], item.loginStatus),
-        workedStatus: getWorkedStatus(item.punchIn, item.punchOut, item.status, shiftsMap[item.employeeId]?.fullDayHours || 9, shiftsMap[item.employeeId]?.halfDayHours || 4.5)
+        workedStatus: getWorkedStatus(item.punchIn, item.punchOut, item.status, shiftsMap[item.employeeId]?.fullDayHours || 9, shiftsMap[item.employeeId]?.halfDayHours || 4.5, normalizeDateStr(item.date))
       }));
       exportToExcel(mapped, `Daily_Log_${startDate}_to_${endDate}`, [
         { label: "Employee Name", value: item => item.employeeName },
@@ -1579,7 +1561,7 @@ const AdminAttendance = () => {
         for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
           const dateStr = d.toISOString().split('T')[0]; const key = `${emp.employeeId}_${dateStr}`; const record = attendanceMap.get(key); const holidayObj = isHoliday(dateStr, holidays); const isWeeklyOff = weeklyOffs.includes(d.getDay());
           if (record) {
-            const wStat = getWorkedStatus(record.punchIn, record.punchOut, record.status, adminFullDayHours, shift?.halfDayHours || 4.5);
+            const wStat = getWorkedStatus(record.punchIn, record.punchOut, record.status, adminFullDayHours, shift?.halfDayHours || 4.5, dateStr);
             if (record.punchIn) { if (isCountedAsPresent(record.punchIn, wStat, record.status)) stats.presentDays++; if (calculateLoginStatus(record.punchIn, shift, record.loginStatus) === 'LATE') stats.lateDays++; else stats.onTimeDays++; }
             if (wStat === "Full Day") stats.fullDays++; else if (wStat === "Half Day") stats.halfDays++; else if (record.status === "ABSENT" || wStat.includes("Absent")) stats.absentDays++;
           } else if (!holidayObj && !isWeeklyOff && !isDateBeforeJoining(dateStr, joiningDateStr)) stats.absentDays++;

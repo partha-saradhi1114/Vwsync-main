@@ -31,6 +31,7 @@ import api, {
   addNotice,
   updateNotice
 } from "../api";
+import { deriveShiftStartEndFromDailyTimings } from "../utils/attendanceDateUtils";
 
 const DepartmentSettings = () => {
   // const { user } = useContext(AuthContext);
@@ -392,10 +393,16 @@ const DepartmentSettings = () => {
     }
     setSaving(true);
     try {
+      const syncedTimes = deriveShiftStartEndFromDailyTimings(
+        shiftForm.dailyTimings,
+        shiftForm.weeklyOffDays,
+        shiftForm.shiftStartTime,
+        shiftForm.shiftEndTime
+      );
       const payload = {
         employeeId: selectedEmployee.employeeId,
-        shiftStartTime: shiftForm.shiftStartTime,
-        shiftEndTime: shiftForm.shiftEndTime,
+        shiftStartTime: syncedTimes.shiftStartTime,
+        shiftEndTime: syncedTimes.shiftEndTime,
         lateGracePeriod: typeof shiftForm.lateGracePeriod === "string" ? HHMMSSToMinutes(shiftForm.lateGracePeriod) : Number(shiftForm.lateGracePeriod),
         fullDayHours: Number(shiftForm.fullDayHours),
         halfDayHours: Number(shiftForm.halfDayHours),
@@ -422,9 +429,15 @@ const DepartmentSettings = () => {
     }
     setSaving(true);
     try {
+      const syncedBulkTimes = deriveShiftStartEndFromDailyTimings(
+        bulkShiftForm.dailyTimings,
+        bulkShiftForm.weeklyOffDays,
+        bulkShiftForm.shiftStartTime,
+        bulkShiftForm.shiftEndTime
+      );
       const shiftData = {
-        shiftStartTime: bulkShiftForm.shiftStartTime,
-        shiftEndTime: bulkShiftForm.shiftEndTime,
+        shiftStartTime: syncedBulkTimes.shiftStartTime,
+        shiftEndTime: syncedBulkTimes.shiftEndTime,
         lateGracePeriod: typeof bulkShiftForm.lateGracePeriod === "string" ? HHMMSSToMinutes(bulkShiftForm.lateGracePeriod) : Number(bulkShiftForm.lateGracePeriod),
         fullDayHours: Number(bulkShiftForm.fullDayHours),
         halfDayHours: Number(bulkShiftForm.halfDayHours),

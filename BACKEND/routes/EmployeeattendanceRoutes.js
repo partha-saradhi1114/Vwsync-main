@@ -16,6 +16,7 @@ import Notification from "../models/notificationModel.js";
 import AttendanceRequest from "../models/AttendanceRequest.js";
 import Company from "../models/CompanyModel.js";
 import nodemailer from 'nodemailer';
+import { resolveShiftTimingsForDate } from '../utils/shiftTimingUtils.js';
 
 const router = express.Router();
 
@@ -794,10 +795,10 @@ const addMinutesToTime = (timeStr, minutesToAdd) => {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 };
 
-const getTimeDifferenceInMinutes = (punchIn, shiftStart) => {
+const getTimeDifferenceInMinutes = (punchIn, shiftStart, timeZone = "Asia/Kolkata") => {
   const punchDate = new Date(punchIn);
   const istTimeStr = punchDate.toLocaleTimeString("en-US", {
-    timeZone: "Asia/Kolkata",
+    timeZone: timeZone || "Asia/Kolkata",
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
@@ -977,17 +978,25 @@ router.post('/punch-in', async (req, res) => {
         }
       }
 
-      const diffMin = getTimeDifferenceInMinutes(now, shift.shiftStartTime);
-      const isLate = diffMin > shift.lateGracePeriod;
+      const effectiveTimings = resolveShiftTimingsForDate(shift, now);
+      const diffMin = getTimeDifferenceInMinutes(
+        now,
+        effectiveTimings.shiftStartTime,
+        effectiveTimings.timezone
+      );
+      const isLate = diffMin > effectiveTimings.lateGracePeriod;
 
       // ✅ NEW: Require Late Reason for late punch-ins
       if (isLate && !lateReason) {
         return res.status(400).json({ requiresLateReason: true, message: "You are late. Please provide a reason." });
       }
 
-      let adjustedShiftEnd = shift.shiftEndTime;
+      let adjustedShiftEnd = effectiveTimings.shiftEndTime;
       if (isLate && shift.autoExtendShift) {
-        adjustedShiftEnd = addMinutesToTime(shift.shiftEndTime, diffMin - shift.lateGracePeriod);
+        adjustedShiftEnd = addMinutesToTime(
+          effectiveTimings.shiftEndTime,
+          diffMin - effectiveTimings.lateGracePeriod
+        );
       }
 
       todayRecord = {
@@ -1015,7 +1024,7 @@ router.post('/punch-in', async (req, res) => {
              date: today,
              punchIn: now,
              lateReason: lateReason,
-             shiftStart: shift.shiftStartTime
+             shiftStart: effectiveTimings.shiftStartTime
            };
            // Make sure `sendLateLoginEmail` is implemented in `emailConfig.js` and imported.
            // Since we can't be sure it's imported yet, we'll just log and call the actual func later or add it now.
@@ -1561,8 +1570,13 @@ router.post('/approve-correction', onlyAdmin, async (req, res) => {
 
       let shift = await Shift.findOne({ employeeId });
       if (!shift) shift = { shiftStartTime: "09:00", lateGracePeriod: 15 };
-      const diffMin = getTimeDifferenceInMinutes(newPunchIn, shift.shiftStartTime);
-      dayRecord.loginStatus = diffMin <= shift.lateGracePeriod ? "ON_TIME" : "LATE";
+      const correctionTimings = resolveShiftTimingsForDate(shift, newPunchIn);
+      const diffMin = getTimeDifferenceInMinutes(
+        newPunchIn,
+        correctionTimings.shiftStartTime,
+        correctionTimings.timezone
+      );
+      dayRecord.loginStatus = diffMin <= correctionTimings.lateGracePeriod ? "ON_TIME" : "LATE";
 
       // Recalculate worked time
       let totalSeconds = 0;

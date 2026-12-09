@@ -94,6 +94,7 @@ const DocVerifyInvite = () => {
   const [history, setHistory] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [resendingId, setResendingId] = useState(null);
 
   const handleOpenHistory = () => {
     if (!selectedCompany) {
@@ -448,6 +449,46 @@ const DocVerifyInvite = () => {
           confirmButtonColor: '#7c3aed'
         });
       }
+    }
+  };
+
+  const handleResendRecord = async (item) => {
+    if (!item?._id || resendingId) return;
+    const result = await Swal.fire({
+      title: 'Resend Verification Email?',
+      html: `Send the document verification link again to <strong>${item.email}</strong>?<br/><small>Their existing link remains active.</small>`,
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#7c3aed',
+      cancelButtonColor: '#94a3b8',
+      confirmButtonText: 'Yes, resend'
+    });
+
+    if (!result.isConfirmed) return;
+
+    setResendingId(item._id);
+    try {
+      await api.post(`/api/doc-verification/resend/${item._id}`, {
+        formBaseUrl: FORM_BASE,
+        emailSubject: parseSubject(),
+        emailMessage,
+      });
+      if (selectedCompany) fetchHistory(selectedCompany);
+      Swal.fire({
+        icon: 'success',
+        title: 'Resent!',
+        text: `Verification email resent to ${item.email}.`,
+        confirmButtonColor: '#7c3aed'
+      });
+    } catch (err) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Failed!',
+        text: err.response?.data?.error || 'Failed to resend verification email',
+        confirmButtonColor: '#7c3aed'
+      });
+    } finally {
+      setResendingId(null);
     }
   };
 
@@ -995,9 +1036,21 @@ const DocVerifyInvite = () => {
                           <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
                             📂 {item.documents?.filter(d => d.fileUrl).length || 0}/{item.documents?.length || 0} docs uploaded
                           </span>
-                          <button onClick={() => handleDeleteRecord(item._id)} className="p-1.5 text-red-400 hover:text-red-650 hover:bg-red-50 rounded-lg transition-colors cursor-pointer" title="Delete record">
-                            <Trash2 size={14} />
-                          </button>
+                          <div className="flex items-center gap-1">
+                            {item.status !== 'verified' && (
+                              <button
+                                onClick={() => handleResendRecord(item)}
+                                disabled={resendingId === item._id}
+                                className="p-1.5 text-violet-500 hover:text-violet-700 hover:bg-violet-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                                title="Resend verification email"
+                              >
+                                <Send size={14} className={resendingId === item._id ? 'animate-pulse' : ''} />
+                              </button>
+                            )}
+                            <button onClick={() => handleDeleteRecord(item._id)} className="p-1.5 text-red-400 hover:text-red-650 hover:bg-red-50 rounded-lg transition-colors cursor-pointer" title="Delete record">
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}

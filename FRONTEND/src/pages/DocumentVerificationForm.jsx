@@ -151,7 +151,7 @@ const DocumentVerificationForm = () => {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const t = params.get('token');
+    const t = (params.get('token') || '').trim();
     if (!t) {
       setError('Invalid link. No token found in URL.');
       setLoading(false);

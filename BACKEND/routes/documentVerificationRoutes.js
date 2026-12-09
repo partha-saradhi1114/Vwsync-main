@@ -14,6 +14,32 @@ import customTransporter from '../config/nodemailer.js';
 const router = express.Router();
 const normalizeEmail = (email) => (typeof email === 'string' ? email.trim().toLowerCase() : '');
 
+const DEFAULT_DOC_VERIFY_MESSAGE = `<div>Dear [NAME],</div>
+<div><br></div>
+<div>As part of our onboarding documentation requirements at <strong>[COMPANY]</strong>, please upload your documents using the secure link below:</div>
+<div><br></div>
+<div>[FORM_LINK]</div>
+<div><br></div>
+<div>Warm regards,</div>
+<div><strong>HR Team</strong></div>
+<div><strong>[COMPANY]</strong></div>`;
+
+// Replaces [FORM_LINK] cleanly without nesting <a> tags inside existing <a href="[FORM_LINK]"> links.
+const injectFormLink = (html, formLink) => {
+  if (!html) return '';
+  const withUpdatedAnchors = html.replace(
+    /<a\b[^>]*>[\s\S]*?<\/a>/gi,
+    (anchorHtml) =>
+      anchorHtml
+        .replace(/href=["'](?:https?:\/\/)?\[FORM_LINK\]["']/gi, `href="${formLink}"`)
+        .replace(/\[FORM_LINK\]/gi, formLink)
+  );
+  return withUpdatedAnchors.replace(
+    /\[FORM_LINK\]/gi,
+    `<a href="${formLink}" style="color:#6d28d9;font-weight:bold;">${formLink}</a>`
+  );
+};
+
 // ---------------------------------------------------
 // FIRE-AND-FORGET MAIL HELPER
 // Mirrors offerLetterRoutes.js pattern — DO NOT AWAIT
@@ -21,13 +47,14 @@ const normalizeEmail = (email) => (typeof email === 'string' ? email.trim().toLo
 // ---------------------------------------------------
 const fireDocVerifyMail = ({ to, name, role, department, employmentType, companyName, formLink, emailSubject, emailMessage }) => {
   try {
-    const parsedMessage = (emailMessage || '')
+    const withPlaceholders = (emailMessage || '')
       .replace(/\[NAME\]/gi, name || 'Candidate')
       .replace(/\[ROLE\]/gi, role || 'Team Member')
       .replace(/\[DEPT\]/gi, department || 'General')
       .replace(/\[EMPLOYMENT_TYPE\]/gi, employmentType || 'Full Time')
-      .replace(/\[COMPANY\]/gi, companyName || 'Our Company')
-      .replace(/\[FORM_LINK\]/gi, '<a href="' + formLink + '" style="color:#6d28d9;font-weight:bold;">' + formLink + '</a>');
+      .replace(/\[COMPANY\]/gi, companyName || 'Our Company');
+
+    const parsedMessage = injectFormLink(withPlaceholders, formLink);
 
     const attachments = [];
     let imageCounter = 0;
@@ -306,11 +333,64 @@ router.post('/bulk-invite', protect, restrictTo('admin', 'support-admin'), async
 });
 
 // ---------------------------------------------------
+// RESEND INVITATION (REUSES EXISTING TOKEN SO PRIOR LINKS STAY VALID)
+// ---------------------------------------------------
+router.post('/resend/:id', protect, restrictTo('admin', 'support-admin'), async (req, res) => {
+  try {
+    const { formBaseUrl, emailSubject, emailMessage } = req.body || {};
+    const record = await DocumentVerification.findById(req.params.id).populate('company', 'name adminId');
+    if (!record) return res.status(404).json({ success: false, error: 'Record not found' });
+
+    if (record.company?.adminId && String(record.company.adminId) !== String(req.user._id)) {
+      return res.status(403).json({ success: false, error: 'Unauthorized access to this company' });
+    }
+
+    if (record.status === 'verified') {
+      return res.status(400).json({ success: false, error: 'Documents are already verified for this candidate.' });
+    }
+
+    if (!record.token) {
+      record.token = uuidv4();
+    }
+    record.invitedAt = new Date();
+    record.invitedBy = req.user._id;
+    await record.save();
+
+    const companyName = record.company?.name || 'Our Company';
+    const formLink = `${formBaseUrl || 'https://hrms-420.netlify.app'}/document-verification?token=${record.token}`;
+
+    fireDocVerifyMail({
+      to: record.email,
+      name: record.name || record.fullName,
+      role: record.role,
+      department: record.department,
+      employmentType: record.employmentType,
+      companyName,
+      formLink,
+      emailSubject: emailSubject || `Document Verification Required – ${companyName}`,
+      emailMessage: emailMessage || DEFAULT_DOC_VERIFY_MESSAGE,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Verification email resent! Existing upload link remains valid.',
+      data: record,
+      formLink,
+    });
+  } catch (error) {
+    console.error('Resend doc verification error:', error);
+    res.status(500).json({ success: false, error: error.message || 'Failed to resend invitation' });
+  }
+});
+
+// ---------------------------------------------------
 // GET RECORD BY TOKEN (Candidate form access)
 // ---------------------------------------------------
 router.get('/by-token/:token', async (req, res) => {
   try {
-    const record = await DocumentVerification.findOne({ token: req.params.token })
+    const token = (req.params.token || '').trim();
+    if (!token) return res.status(404).json({ success: false, error: 'Invalid link' });
+    const record = await DocumentVerification.findOne({ token })
       .populate('company', 'name _id');
     if (!record) return res.status(404).json({ success: false, error: 'Invalid link' });
     const docFields = DOCUMENT_FIELDS;
@@ -326,13 +406,13 @@ router.get('/by-token/:token', async (req, res) => {
 router.post('/upload-doc/:token', upload.single('file'), async (req, res) => {
   try {
     const { fieldKey } = req.body;
-    const { token } = req.params;
+    const token = (req.params.token || '').trim();
 
     if (!req.file || !fieldKey) {
       return res.status(400).json({ success: false, error: 'File and fieldKey are required' });
     }
 
-    const record = await DocumentVerification.findOne({ token });
+    const record = token ? await DocumentVerification.findOne({ token }) : null;
     if (!record) return res.status(404).json({ success: false, error: 'Invalid link' });
 
     const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
@@ -379,11 +459,14 @@ router.post('/upload-doc/:token', upload.single('file'), async (req, res) => {
 // ---------------------------------------------------
 router.post('/submit/:token', async (req, res) => {
   try {
-    const record = await DocumentVerification.findOneAndUpdate(
-      { token: req.params.token },
-      { status: 'submitted', submittedAt: new Date() },
-      { new: true }
-    );
+    const token = (req.params.token || '').trim();
+    const record = token
+      ? await DocumentVerification.findOneAndUpdate(
+          { token },
+          { status: 'submitted', submittedAt: new Date() },
+          { new: true }
+        )
+      : null;
     if (!record) return res.status(404).json({ success: false, error: 'Record not found' });
     res.status(200).json({ success: true, message: 'Documents submitted successfully' });
   } catch (error) {

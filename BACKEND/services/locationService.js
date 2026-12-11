@@ -10,11 +10,29 @@ export const validateCoordinates = (latitude, longitude) => {
 };
 
 export const reverseGeocode = async (latitude, longitude) => {
+  if (!validateCoordinates(latitude, longitude)) return 'Unknown Location';
+
+  // Prefer LocationIQ when configured (avoids public Nominatim 1 req/sec throttling on punch-in bursts)
+  const locationIqKey = process.env.LOCATIONIQ_API_KEY?.trim();
+  if (locationIqKey) {
+    try {
+      const iqUrl = `https://us1.locationiq.com/v1/reverse?key=${encodeURIComponent(locationIqKey)}&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}&format=json`;
+      const iqRes = await axios.get(iqUrl, { timeout: 3500 });
+      if (iqRes.data?.display_name) {
+        return iqRes.data.display_name;
+      }
+    } catch (iqErr) {
+      console.warn('LocationIQ reverse geocode fallback:', iqErr.message);
+    }
+  }
+
   try {
-    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`;
-    // Provide a User-Agent to respect Nominatim's usage policy
-    const response = await axios.get(url, { headers: { 'User-Agent': 'HRMS-App' } });
-    
+    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`;
+    const response = await axios.get(url, {
+      headers: { 'User-Agent': 'HRMS-App' },
+      timeout: 3500,
+    });
+
     if (response.data && response.data.display_name) {
       return response.data.display_name;
     }

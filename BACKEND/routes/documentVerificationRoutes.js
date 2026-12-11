@@ -1,8 +1,8 @@
 import express from 'express';
 import multer from 'multer';
 import axios from 'axios';
-import { v2 as cloudinary } from 'cloudinary';
 import { v4 as uuidv4 } from 'uuid';
+import { cloudinary, uploadBufferToCloudinary } from '../config/cloudinary.js';
 import DocumentVerification, {
   deduplicateVerificationList,
   ensureDocumentVerificationIntegrity,
@@ -420,12 +420,9 @@ router.post('/upload-doc/:token', upload.single('file'), async (req, res) => {
       return res.status(400).json({ success: false, error: 'Only image files (JPG, PNG, WEBP) and PDF are allowed.' });
     }
 
-    // Upload to Cloudinary
-    const b64 = Buffer.from(req.file.buffer).toString('base64');
-    const dataURI = `data:${req.file.mimetype};base64,${b64}`;
-
+    // Stream buffer to Cloudinary (avoids base64 string duplication in RAM)
     const isPdf = req.file.mimetype === 'application/pdf';
-    const cldRes = await cloudinary.uploader.upload(dataURI, {
+    const cldRes = await uploadBufferToCloudinary(req.file.buffer, {
       folder: 'hrms_doc_verification',
       resource_type: isPdf ? 'raw' : 'image',
       public_id: isPdf ? `${uuidv4()}.pdf` : undefined,

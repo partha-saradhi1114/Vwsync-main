@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { io } from "socket.io-client";
+import { acquireSharedSocket } from "../utils/socketClient";
 // import { AuthContext } from "../context/AuthContext";
 import {
   FaClock,
@@ -95,8 +95,10 @@ const SupportAdminShiftSettings = () => {
     window.addEventListener("hrmsShiftUpdated", handleRealtimeSync);
     window.addEventListener("adminActionExecuted", handleRealtimeSync);
 
-    const SOCKET_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
-    const s = io(SOCKET_URL, { transports: ["websocket", "polling"] });
+    const SOCKET_URL = import.meta.env.VITE_BACKEND_URL;
+    const { socket: s, release } = acquireSharedSocket(SOCKET_URL, {
+      transports: ["websocket", "polling"],
+    });
     s.on("hrmsShiftUpdated", handleRealtimeSync);
     s.on("shift:updated", handleRealtimeSync);
 
@@ -105,7 +107,7 @@ const SupportAdminShiftSettings = () => {
       window.removeEventListener("adminActionExecuted", handleRealtimeSync);
       s.off("hrmsShiftUpdated", handleRealtimeSync);
       s.off("shift:updated", handleRealtimeSync);
-      s.disconnect();
+      release();
     };
   }, []);
 

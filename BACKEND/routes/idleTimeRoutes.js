@@ -119,7 +119,7 @@ router.post('/live-status', async (req, res) => {
 // ------------------------------------------
 router.get('/live-status', async (req, res) => {
   try {
-    const { date, startDate, endDate } = req.query;
+    const { date, startDate, endDate, companyId, adminId } = req.query;
     let targetDates = [];
 
     if (startDate && endDate) {
@@ -133,13 +133,23 @@ router.get('/live-status', async (req, res) => {
       targetDates.push(date || new Date().toISOString().split('T')[0]);
     }
 
+    // Scope by company/admin when provided so large multi-tenant datasets stay fast & lean
+    const trackingQuery = {};
+    if (companyId || adminId) {
+      const empFilter = {};
+      if (companyId) empFilter.company = companyId;
+      if (adminId) empFilter.adminId = adminId;
+      const scopedEmployees = await Employee.find(empFilter).select("employeeId").lean();
+      trackingQuery.employeeId = { $in: scopedEmployees.map((e) => e.employeeId).filter(Boolean) };
+    }
+
     // Project only the dates requested and exclude heavy historical screenshots
     const projection = { employeeId: 1 };
     targetDates.forEach(tDate => {
       projection[`dates.${tDate}`] = 1;
     });
 
-    const allDocs = await LiveTracking.find({}, projection).lean();
+    const allDocs = await LiveTracking.find(trackingQuery, projection).lean();
 
     const liveArray = [];
     allDocs.forEach((doc) => {
@@ -417,10 +427,13 @@ router.get("/:employeeId/:date", async (req, res) => {
   const { employeeId, date } = req.params;
 
   try {
-    const doc = await LiveTracking.findOne({ employeeId: { $regex: new RegExp(`^${employeeId}$`, "i") } });
+    const doc = await LiveTracking.findOne(
+      { employeeId: { $regex: new RegExp(`^${employeeId}$`, "i") } },
+      { employeeId: 1, [`dates.${date}`]: 1 }
+    ).lean();
 
-    if (doc && doc.dates && doc.dates.has(date)) {
-      const todayData = doc.dates.get(date);
+    const todayData = doc?.dates?.[date];
+    if (todayData) {
       const record = {
         employeeId: doc.employeeId,
         date: date,
@@ -428,8 +441,8 @@ router.get("/:employeeId/:date", async (req, res) => {
         lastPing: todayData.lastPing,
         idleSince: todayData.idleSince,
         idleTimeline: todayData.idleTimeline || [],
-          tabLogs: todayData.tabLogs || [],
-          activeWindow: todayData.activeWindow || null,
+        tabLogs: todayData.tabLogs || [],
+        activeWindow: todayData.activeWindow || null,
         trackedWorkSeconds: todayData.trackedWorkSeconds || 0,
         trackedIdleSeconds: todayData.trackedIdleSeconds || 0
       };
@@ -495,37 +508,36 @@ router.get("/admin/stats", async (req, res) => {
       employeeIds = [employeeId];
     } else if (companyId) {
       // If company is requested, find all employees in that company
-      const employees = await Employee.find({ company: companyId }).select("employeeId");
+      const employees = await Employee.find({ company: companyId }).select("employeeId").lean();
       employeeIds = employees.map(emp => emp.employeeId);
     } else {
       // If neither, we might want to return all (or restrict if needed)
-      // For now, let's allow fetching all if no filters provided (not recommended for large datasets)
-      const allTracking = await LiveTracking.find({}).select("employeeId");
+      const allTracking = await LiveTracking.find({}).select("employeeId").lean();
       employeeIds = allTracking.map(t => t.employeeId);
     }
 
     const query = { employeeId: { $in: employeeIds } };
-    const trackingDocs = await LiveTracking.find(query);
+    const projection = date ? { employeeId: 1, [`dates.${date}`]: 1 } : { employeeId: 1, dates: 1 };
+    const trackingDocs = await LiveTracking.find(query, projection).lean();
 
     const results = [];
     trackingDocs.forEach(doc => {
+      if (!doc.dates) return;
       if (date) {
-        // Filter for specific date
-        if (doc.dates && doc.dates.has(date)) {
-          const dailyData = doc.dates.get(date);
+        const dailyData = doc.dates[date];
+        if (dailyData) {
           results.push({
             employeeId: doc.employeeId,
             date: date,
-            ...dailyData.toObject()
+            ...dailyData
           });
         }
       } else {
-        // Return all dates for these employees
-        for (const [dateStr, dailyData] of doc.dates.entries()) {
+        for (const [dateStr, dailyData] of Object.entries(doc.dates)) {
           results.push({
             employeeId: doc.employeeId,
             date: dateStr,
-            ...dailyData.toObject()
+            ...dailyData
           });
         }
       }

@@ -1,7 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { useState, useMemo, useEffect, useCallback, useRef, Fragment } from "react";
 import { createPortal } from "react-dom";
-import { io } from "socket.io-client";
+import { acquireSharedSocket } from "../utils/socketClient";
 import ModalWrapper from "../components/ModalWrapper";
 import Pagination from "../components/Pagination";
 
@@ -990,9 +990,9 @@ const EmployeeManagement = () => {
 
   // Initialize Socket
   useEffect(() => {
-    const s = io(SOCKET_URL);
+    const { socket: s, release } = acquireSharedSocket(SOCKET_URL);
     setSocket(s);
-    return () => s.disconnect();
+    return () => release();
   }, [SOCKET_URL]);
 
   // Real-time updates

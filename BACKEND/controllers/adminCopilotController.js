@@ -5,6 +5,7 @@
 
 import jwt from "jsonwebtoken";
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { getHealthyGeminiKeys, markGeminiKeyFailed } from "../utils/geminiHelper.js";
 import { retrieveRelevantHRContext } from "../services/copilotRAGService.js";
 import { executeAdminCopilotTool, generateAdminActionToken } from "../services/adminCopilotTools.js";
 import { extractExplicitDateRange, normalizeDescription } from "./copilotController.js";
@@ -44,17 +45,11 @@ import {
 
 const JWT_SECRET = process.env.JWT_SECRET || "default_hrms_super_secret_jwt_key_2026";
 
-const getAdminCopilotApiKeys = () => {
-  return [
-    process.env.COPILOT_GEMINI_API_KEY,
-    process.env.GEMINI_API_KEY_2,
-    process.env.GEMINI_API_KEY_3,
-    process.env.GEMINI_API_KEY,
-  ].filter((k) => !!k && typeof k === "string" && k.trim() !== "");
-};
+const getAdminCopilotApiKeys = () => getHealthyGeminiKeys();
 
 const CANDIDATE_MODELS = [
   process.env.COPILOT_GEMINI_MODEL,
+  "gemini-2.5-flash",
   "gemini-1.5-flash",
   "gemini-1.5-flash-latest",
   "gemini-1.5-pro",
@@ -945,6 +940,7 @@ export const handleAdminCopilotChat = async (req, res) => {
               });
             }
           } catch (e) {
+            markGeminiKeyFailed(apiKey, e);
             // continue to next key/model
           }
         }

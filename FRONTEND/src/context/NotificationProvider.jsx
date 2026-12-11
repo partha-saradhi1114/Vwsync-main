@@ -8,7 +8,7 @@ import {
   markAllNotificationsAsRead,
   deleteAllNotifications, // ✅ BUG 1 FIX
 } from "../api";
-import { io } from "socket.io-client";
+import { acquireSharedSocket } from "../utils/socketClient";
 
 const SOCKET_URL =
   import.meta.env.MODE === "production"
@@ -67,31 +67,23 @@ export const NotificationProvider = ({ children }) => {
     const user = getCurrentUser();
     if (!user?._id) return;
 
-    const socket = io(SOCKET_URL, {
+    const { socket, release } = acquireSharedSocket(SOCKET_URL, {
       transports: ["websocket", "polling"],
     });
     socketRef.current = socket;
 
-    socket.on("connect", () => {
-      console.log("📡 Socket connected:", socket.id);
-      // ✅ FEATURE 2 — Join the user's private room so only they receive targeted events
-      const user = getCurrentUser();
-      if (user?._id) {
-        socket.emit("authenticate", user._id);
-        console.log("🔐 Authenticated socket for user:", user._id);
+    const handleConnect = () => {
+      const currentUser = getCurrentUser();
+      if (currentUser?._id) {
+        socket.emit("authenticate", currentUser._id);
       }
-    });
+    };
 
-    // Sync notices when a new notice is announced
-    socket.on("newNotice", () => {
+    const handleNewNotice = () => {
       fetchNotifications();
-    });
+    };
 
-    // ✅ FEATURE 2 — Real-time: only this user's room receives this event now
-    socket.on("newNotification", (data) => {
-      console.log("🔥 Real-time notification received:", data);
-
-      // Deduplicate — skip if already in state
+    const handleNewNotification = (data) => {
       setNotifications((prev) => {
         if (prev.some((n) => n._id?.toString() === data._id?.toString())) {
           return prev;
@@ -99,13 +91,11 @@ export const NotificationProvider = ({ children }) => {
         return [data, ...prev];
       });
 
-      // Play sound
       try {
         sound.currentTime = 0;
         sound.play().catch(() => {});
       } catch {}
 
-      // Toast popup
       const toastId = Date.now();
       setToasts((prev) => [
         { id: toastId, message: data.message, title: data.title, time: new Date() },
@@ -114,18 +104,20 @@ export const NotificationProvider = ({ children }) => {
       setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== toastId));
       }, 4500);
-    });
+    };
 
-    // Re-authenticate on reconnect (handles page navigation socket drops)
-    socket.on("reconnect", () => {
-      const user = getCurrentUser();
-      if (user?._id) {
-        socket.emit("authenticate", user._id);
-      }
-    });
+    socket.on("connect", handleConnect);
+    socket.on("reconnect", handleConnect);
+    socket.on("newNotice", handleNewNotice);
+    socket.on("newNotification", handleNewNotification);
+    if (socket.connected) handleConnect();
 
     return () => {
-      socket.disconnect();
+      socket.off("connect", handleConnect);
+      socket.off("reconnect", handleConnect);
+      socket.off("newNotice", handleNewNotice);
+      socket.off("newNotification", handleNewNotification);
+      release();
     };
   }, [sound]);
 

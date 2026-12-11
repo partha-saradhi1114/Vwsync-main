@@ -114,8 +114,10 @@ export const loginWithFace = async (req, res) => {
       });
     }
 
-    // Get all registered face descriptors
-    const allFaces = await FaceDescriptor.find({});
+    // Get all registered face descriptors (lean + minimal projection for lower RAM)
+    const allFaces = await FaceDescriptor.find({})
+      .select("userId userType name descriptors")
+      .lean();
 
     if (allFaces.length === 0) {
       return res.status(404).json({

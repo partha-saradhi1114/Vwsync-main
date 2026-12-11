@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LocateFixed, MapPin, Navigation, Power, RefreshCw, Route, CalendarDays, Coffee, Camera } from "lucide-react";
 import { setOptions, importLibrary } from "@googlemaps/js-api-loader";
-import { io } from "socket.io-client";
+import { acquireSharedSocket } from "../../utils/socketClient";
 import api, {
   getFieldTrackingSetting,
   getMyActiveFieldTrip,
@@ -835,16 +835,21 @@ const EmployeeFieldWork = () => {
     const user = getCurrentUser();
     if (!user?._id) return undefined;
 
-    const socket = io(SOCKET_URL, { transports: ["websocket", "polling"] });
+    const { socket, release } = acquireSharedSocket(SOCKET_URL, {
+      transports: ["websocket", "polling"],
+    });
     socketRef.current = socket;
 
-    socket.on("connect", () => {
+    const handleConnect = () => {
       socket.emit("authenticate", user._id);
-    });
+    };
+    socket.on("connect", handleConnect);
+    if (socket.connected) handleConnect();
 
     return () => {
       stopLocationWatch();
-      socket.disconnect();
+      socket.off("connect", handleConnect);
+      release();
       socketRef.current = null;
     };
   }, [stopLocationWatch]);

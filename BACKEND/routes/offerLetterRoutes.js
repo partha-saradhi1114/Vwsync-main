@@ -4,9 +4,25 @@ import crypto from "crypto";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
-import xlsx from "xlsx";
 import nodemailer from "nodemailer";
-import HTMLtoDOCX from "html-to-docx";
+
+let _xlsxModule = null;
+const getXlsx = async () => {
+  if (!_xlsxModule) {
+    const mod = await import("xlsx");
+    _xlsxModule = mod.default || mod;
+  }
+  return _xlsxModule;
+};
+
+let _htmlToDocxFn = null;
+const getHtmlToDocx = async () => {
+  if (!_htmlToDocxFn) {
+    const mod = await import("html-to-docx");
+    _htmlToDocxFn = mod.default || mod;
+  }
+  return _htmlToDocxFn;
+};
 import OfferLetterEmployee from "../models/OfferLetterEmployee.js";
 import GeneratedLetter from "../models/GeneratedLetter.js";
 import OfferLetterTemplate from "../models/OfferLetterTemplate.js";
@@ -126,8 +142,9 @@ router.get("/employees", protect, onlyAdmin, async (req, res) => {
 // ============================================================
 const uploadMemory = multer({ storage: multer.memoryStorage() });
 
-router.get("/template", protect, onlyAdmin, (req, res) => {
+router.get("/template", protect, onlyAdmin, async (req, res) => {
   try {
+    const xlsx = await getXlsx();
     const headers = [[
       "name", "email", "joining_date", "employment_type", "designation",
       "department", "ctc", "basic_salary", "pt", "pf"
@@ -150,6 +167,7 @@ router.post("/upload", protect, onlyAdmin, uploadMemory.single("file"), async (r
   try {
     if (!req.file) return res.status(400).json({ message: "No file uploaded" });
     const adminId = req.user._id;
+    const xlsx = await getXlsx();
 
     const workbook = xlsx.read(req.file.buffer, { type: "buffer" });
     const sheetName = workbook.SheetNames[0];
@@ -576,6 +594,7 @@ router.post('/download-docx', protect, onlyAdmin, async (req, res) => {
     // ══════════════════════════════════════════════════
     let allSections = []; // Each entry = XML paragraphs for one Word page
     let firstTextZip = null;
+    const HTMLtoDOCX = await getHtmlToDocx();
 
     for (let pi = 0; pi < htmlPages.length; pi++) {
       const safePageHtml = sanitizeHtml(htmlPages[pi]);

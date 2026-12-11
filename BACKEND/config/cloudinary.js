@@ -24,5 +24,14 @@ const storage = new CloudinaryStorage({
 
 const upload = multer({ storage: storage });
 
+export const uploadBufferToCloudinary = (buffer, options = {}) =>
+  new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(options, (error, result) => {
+      if (error) return reject(error);
+      resolve(result);
+    });
+    stream.end(buffer);
+  });
+
 export { upload, cloudinary };
 // --- END OF FILE config/cloudinary.js ---

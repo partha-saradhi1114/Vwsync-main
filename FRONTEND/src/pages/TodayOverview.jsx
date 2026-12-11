@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { io } from "socket.io-client";
+import { acquireSharedSocket } from "../utils/socketClient";
 import api, {
   getAttendanceByDateRange,
   getLeaveRequests,
@@ -865,8 +865,10 @@ const TodayOverview = () => {
     window.addEventListener("hrmsShiftUpdated", handleSync);
     window.addEventListener("adminActionExecuted", handleSync);
 
-    const SOCKET_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
-    const s = io(SOCKET_URL, { transports: ["websocket", "polling"] });
+    const SOCKET_URL = import.meta.env.VITE_BACKEND_URL;
+    const { socket: s, release } = acquireSharedSocket(SOCKET_URL, {
+      transports: ["websocket", "polling"],
+    });
     s.on("hrmsShiftUpdated", handleSync);
     s.on("shift:updated", handleSync);
     s.on("hrmsAttendanceUpdated", handleSync);
@@ -877,7 +879,7 @@ const TodayOverview = () => {
       s.off("hrmsShiftUpdated", handleSync);
       s.off("shift:updated", handleSync);
       s.off("hrmsAttendanceUpdated", handleSync);
-      s.disconnect();
+      release();
     };
   }, []);
 

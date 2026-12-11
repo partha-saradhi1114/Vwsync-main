@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { getHealthyGeminiKeys, markGeminiKeyFailed } from "../utils/geminiHelper.js";
 import { retrieveRelevantHRContext } from "../services/copilotRAGService.js";
 import { executeCopilotTool, checkEmployeeLeaveBalance } from "../services/copilotTools.js";
 import {
@@ -29,18 +30,12 @@ import {
 } from "../services/hrmsActionServices.js";
 
 // Dynamically load API Keys from .env
-const getCopilotApiKeys = () => {
-  return [
-    process.env.COPILOT_GEMINI_API_KEY,
-    process.env.GEMINI_API_KEY_2,
-    process.env.GEMINI_API_KEY_3,
-    process.env.GEMINI_API_KEY,
-  ].filter((key) => !!key && typeof key === "string" && key.trim() !== "");
-};
+const getCopilotApiKeys = () => getHealthyGeminiKeys();
 
 // Candidate models to try in order
 const CANDIDATE_MODELS = [
   process.env.COPILOT_GEMINI_MODEL,
+  "gemini-2.5-flash",
   "gemini-1.5-flash",
   "gemini-1.5-flash-latest",
   "gemini-1.5-pro",
@@ -1623,6 +1618,7 @@ User inquiry: "${message}"`;
               });
             }
           } catch (aiErr) {
+            markGeminiKeyFailed(apiKey, aiErr);
             // Continue trying remaining candidate models
           }
         }

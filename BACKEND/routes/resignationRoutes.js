@@ -1,7 +1,7 @@
 import express from "express";
 import multer from "multer";
 import { v2 as cloudinary } from "cloudinary";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { generateGeminiContentWithFallback } from "../utils/geminiHelper.js";
 import Resignation from "../models/Resignation.js";
 import WelcomeKit from "../models/WelcomeKit.js";
 import transporter from "../config/nodemailer.js";
@@ -15,8 +15,6 @@ const router = express.Router();
 
 const storage = multer.memoryStorage();
 const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } }); // 10MB
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY_4);
 
 // ─── Helper: upload buffer to cloudinary ──────────────────────────────────────
 const uploadToCloudinary = (buffer, filename) =>
@@ -60,7 +58,6 @@ router.post("/submit", protect, async (req, res) => {
     }
 
     // Generate resignation letter via Gemini
-    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
     const prompt = `Write a professional resignation letter in HTML format (no markdown, only HTML tags like <p>, <h3>, <strong>, <br>) for:
     - Employee Name: ${employeeName}
     - Designation: ${designation}
@@ -71,8 +68,11 @@ router.post("/submit", protect, async (req, res) => {
 
     let letterHtml = "";
     try {
-      const result = await model.generateContent(prompt);
-      letterHtml = result.response.text().replace(/```html|```/g, "").trim();
+      const text = await generateGeminiContentWithFallback({
+        prompt,
+        preferredKeys: [process.env.GEMINI_API_KEY_4],
+      });
+      letterHtml = text.replace(/```html|```/g, "").trim();
     } catch (aiErr) {
       console.error("Gemini error:", aiErr.message);
       letterHtml = `<p>Dear HR,</p><p>I, ${employeeName}, hereby submit my resignation from the position of ${designation} in the ${department} department, effective today. Reason: ${reason}</p><p>Regards,<br/><strong>${employeeName}</strong></p>`;
@@ -260,7 +260,6 @@ router.post("/admin/decision/:id", protect, onlyAdmin, upload.single("acceptance
       }
 
       // Generate AI acceptance letter
-      const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
       const prompt = `Write a professional resignation acceptance letter in HTML format (use <p>, <h3>, <strong>, <br> only, no markdown) for:
       - Employee Name: ${resignation.employeeName}
       - Designation: ${resignation.designation}
@@ -270,8 +269,11 @@ router.post("/admin/decision/:id", protect, onlyAdmin, upload.single("acceptance
       Make it formal, compassionate, and professional. Thank the employee for their service.`;
 
       try {
-        const result = await model.generateContent(prompt);
-        resignation.acceptanceLetterHtml = result.response.text().replace(/```html|```/g, "").trim();
+        const text = await generateGeminiContentWithFallback({
+          prompt,
+          preferredKeys: [process.env.GEMINI_API_KEY_4],
+        });
+        resignation.acceptanceLetterHtml = text.replace(/```html|```/g, "").trim();
       } catch (aiErr) {
         resignation.acceptanceLetterHtml = `<p>Dear ${resignation.employeeName},</p><p>We acknowledge and accept your resignation. Your notice period is ${days === 0 ? "immediate" : `${days} days ending on ${endDate.toLocaleDateString("en-IN")}`}.</p><p>We wish you all the best.</p><p>Best Regards,<br/><strong>HR Department</strong></p>`;
       }
@@ -710,7 +712,6 @@ router.post("/employee/download-relieving/:id", protect, async (req, res) => {
     }
 
     // Generate Relieving Letter via Gemini and Email it
-    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
     const prompt = `Write a professional Relieving Letter in HTML format (use <p>, <h3>, <strong>, <br> only, no markdown) for:
     - Employee Name: ${resignation.employeeName}
     - Designation: ${resignation.designation}
@@ -721,8 +722,11 @@ router.post("/employee/download-relieving/:id", protect, async (req, res) => {
 
     let relievingHtml = "";
     try {
-      const result = await model.generateContent(prompt);
-      relievingHtml = result.response.text().replace(/```html|```/g, "").trim();
+      const text = await generateGeminiContentWithFallback({
+        prompt,
+        preferredKeys: [process.env.GEMINI_API_KEY_4],
+      });
+      relievingHtml = text.replace(/```html|```/g, "").trim();
     } catch (aiErr) {
       relievingHtml = `<p>Dear ${resignation.employeeName},</p><p>This letter is to certify that you have been relieved of your duties as ${resignation.designation} at ${resignation.companyName || "our company"} effective ${new Date().toLocaleDateString("en-IN")}.</p><p>We wish you all the best in your future endeavors.</p><p>Best Regards,<br/><strong>HR Department</strong></p>`;
     }

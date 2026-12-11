@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import CopilotKnowledgeChunk from "../models/CopilotKnowledgeChunk.js";
+import { getHealthyGeminiKeys, markGeminiKeyFailed } from "../utils/geminiHelper.js";
 
 export const HR_POLICY_DOCUMENTS = [
   {
@@ -153,14 +154,7 @@ VSync HRMS Employee Portal Feature Navigation Guide:
   },
 ];
 
-const getApiKeys = () => {
-  return [
-    process.env.COPILOT_GEMINI_API_KEY,
-    process.env.GEMINI_API_KEY_2,
-    process.env.GEMINI_API_KEY_3,
-    process.env.GEMINI_API_KEY,
-  ].filter((key) => !!key && typeof key === "string" && key.trim() !== "");
-};
+const getApiKeys = () => getHealthyGeminiKeys();
 
 // Deterministic 768-dimensional normalized text embedding generator fallback
 export const generateDeterministicEmbedding = (text, dimensions = 768) => {
@@ -214,6 +208,7 @@ export const generateEmbedding = async (text) => {
             return result.embedding.values;
           }
         } catch (err) {
+          markGeminiKeyFailed(apiKey, err);
           // Continue to next candidate/key
           continue;
         }

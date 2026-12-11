@@ -9,7 +9,7 @@ import api, {
   markAllNotificationsAsRead,
   deleteAllNotifications, // ✅ BUG 1 FIX — clear from DB
 } from "../api";
-import { io } from "socket.io-client";
+import { acquireSharedSocket } from "../utils/socketClient";
 
 const SOCKET_URL =
   import.meta.env.MODE === "production"
@@ -164,37 +164,30 @@ const loadNotifications = useCallback(async () => {
   useEffect(() => {
     if (!loggedUser?._id) return;
 
-    const socket = io(SOCKET_URL, { transports: ["websocket", "polling"] });
+    const { socket, release } = acquireSharedSocket(SOCKET_URL, {
+      transports: ["websocket", "polling"],
+    });
     socketRef.current = socket;
 
-    socket.on("connect", () => {
-      console.log("📡 Employee socket connected:", socket.id);
-      // ✅ FEATURE 2 — join private room so only this employee gets their events
+    const handleConnect = () => {
       if (loggedUser?._id) {
         socket.emit("authenticate", loggedUser._id);
-        console.log("🔐 Employee socket authenticated:", loggedUser._id);
       }
-    });
+    };
 
-    // ✅ FEATURE 2 — real-time: receives only this employee's targeted events
-    socket.on("newNotification", (data) => {
-      console.log("🔥 Employee real-time notification:", data);
-
+    const handleNewNotification = (data) => {
       setNotifications((prev) => {
-        // Deduplicate
         if (prev.some((n) => String(n._id) === String(data._id))) return prev;
         const updated = [data, ...prev];
         setUnreadNotifications(updated.filter((n) => !n.isRead).length);
         return updated;
       });
 
-      // Play sound
       try {
         sound.currentTime = 0;
         sound.play().catch(() => {});
       } catch {}
 
-      // Toast popup
       const toastId = Date.now();
       setToasts((prev) => [
         { id: toastId, message: data.message, title: data.title, time: new Date() },
@@ -203,18 +196,14 @@ const loadNotifications = useCallback(async () => {
       setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== toastId));
       }, 4500);
-    });
+    };
 
-    socket.on("resignation:status_update", (data) => {
-      console.log("🔥 Resignation update received:", data);
-      
-      // Play sound
+    const handleResignationUpdate = (data) => {
       try {
         sound.currentTime = 0;
         sound.play().catch(() => {});
       } catch {}
 
-      // Toast popup
       const toastId = Date.now();
       setToasts((prev) => [
         { id: toastId, message: data.message, title: "Resignation Alert", time: new Date() },
@@ -224,35 +213,39 @@ const loadNotifications = useCallback(async () => {
         setToasts((prev) => prev.filter((t) => t.id !== toastId));
       }, 5000);
 
-      // Refetch notifications to show the persistent one
       loadNotifications();
-    });
+    };
 
-    socket.on("newNotice", () => {
-      console.log("📢 New notice broadcast received via socket");
+    const handleNoticeBroadcast = () => {
       loadNotices();
       loadNotifications();
-    });
+    };
 
-    socket.on("notice:updated", () => {
-      console.log("📢 Notice updated broadcast received via socket");
-      loadNotices();
-      loadNotifications();
-    });
-
-    socket.on("receive_message", () => {
+    const handleChatUnread = () => {
       window.dispatchEvent(new Event("chatUnreadUpdated"));
-    });
+    };
 
-    socket.on("group_activity", () => {
-      window.dispatchEvent(new Event("chatUnreadUpdated"));
-    });
+    socket.on("connect", handleConnect);
+    socket.on("reconnect", handleConnect);
+    socket.on("newNotification", handleNewNotification);
+    socket.on("resignation:status_update", handleResignationUpdate);
+    socket.on("newNotice", handleNoticeBroadcast);
+    socket.on("notice:updated", handleNoticeBroadcast);
+    socket.on("receive_message", handleChatUnread);
+    socket.on("group_activity", handleChatUnread);
+    if (socket.connected) handleConnect();
 
-    socket.on("reconnect", () => {
-      if (loggedUser?._id) socket.emit("authenticate", loggedUser._id);
-    });
-
-    return () => socket.disconnect();
+    return () => {
+      socket.off("connect", handleConnect);
+      socket.off("reconnect", handleConnect);
+      socket.off("newNotification", handleNewNotification);
+      socket.off("resignation:status_update", handleResignationUpdate);
+      socket.off("newNotice", handleNoticeBroadcast);
+      socket.off("notice:updated", handleNoticeBroadcast);
+      socket.off("receive_message", handleChatUnread);
+      socket.off("group_activity", handleChatUnread);
+      release();
+    };
   }, [loggedUser, sound, loadNotices, loadNotifications]);
 
   // ─── Mark single notification as read ────────────────────────────────────

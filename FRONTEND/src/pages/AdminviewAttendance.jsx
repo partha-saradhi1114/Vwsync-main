@@ -5,7 +5,7 @@ import * as XLSX from "xlsx";
 import api, { getEmployees, getAllShifts, getHolidays, getAllOvertimeRequests } from "../api";
 import { FaCalendarAlt, FaUsers, FaFileExcel, FaClock, FaCheckCircle, FaEye, FaTimes, FaMapMarkerAlt, FaUserSlash, FaSignOutAlt, FaShareAlt, FaSearch, FaBriefcase, FaUserTimes, FaFilter, FaCalendarDay, FaExchangeAlt, FaCheck, FaHome, FaList, FaLayerGroup, FaChevronDown, FaChevronUp, FaInfoCircle, FaCoffee, FaSpinner, FaTrophy } from "react-icons/fa";
 import { toBlob } from 'html-to-image';
-import { io } from "socket.io-client";
+import { acquireSharedSocket } from "../utils/socketClient";
 import ModalWrapper from "../components/ModalWrapper";
 import {
   getEmployeeJoiningDateStr,
@@ -1302,12 +1302,19 @@ const AdminAttendance = () => {
 
   useEffect(() => { if (allEmployees.length > 0) fetchDailyCounts(startDate); }, [startDate, fetchDailyCounts, allEmployees, resignedEmployeeIds]);
 
+  const refreshAttendanceRef = useRef(null);
+  refreshAttendanceRef.current = async () => {
+    await fetchPunchOutRequests();
+    await fetchDailyData();
+    await fetchDailyCounts(startDate);
+  };
+
   useEffect(() => {
-    const socket = io(SOCKET_URL, { transports: ["websocket", "polling"] });
-    const refreshPunchOutRequests = async () => {
-      await fetchPunchOutRequests();
-      await fetchDailyData();
-      await fetchDailyCounts(startDate);
+    const { socket, release } = acquireSharedSocket(SOCKET_URL, {
+      transports: ["websocket", "polling"],
+    });
+    const refreshPunchOutRequests = () => {
+      refreshAttendanceRef.current?.();
     };
 
     socket.on("punchout:new", refreshPunchOutRequests);
@@ -1320,9 +1327,9 @@ const AdminAttendance = () => {
       socket.off("punchout:updated", refreshPunchOutRequests);
       socket.off("hrmsShiftUpdated", refreshPunchOutRequests);
       socket.off("shift:updated", refreshPunchOutRequests);
-      socket.disconnect();
+      release();
     };
-  }, [fetchPunchOutRequests, fetchDailyData, fetchDailyCounts, startDate, endDate]);
+  }, []);
 
   useEffect(() => {
     const fetchImages = async () => {

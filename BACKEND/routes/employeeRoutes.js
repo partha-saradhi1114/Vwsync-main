@@ -4,17 +4,15 @@ import express from "express";
 import mongoose from "mongoose";
 import multer from "multer";
 import { v2 as cloudinary } from "cloudinary";
-import PDFDocument from "pdfkit";
 import axios from "axios";
 import jwt from "jsonwebtoken";
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
-const archiver = require("archiver");
 import Employee from "../models/employeeModel.js";
 import Company from "../models/CompanyModel.js";
 import Notification from "../models/notificationModel.js";
 import InvitedEmployee from "../models/Invitedemployee.js";
-import { upload } from "../config/cloudinary.js";
+import { upload, uploadBufferToCloudinary } from "../config/cloudinary.js";
 import { generateAndUploadQRCode } from "../utils/qrCodeHelper.js";
 import { protect } from "../controllers/authController.js";
 import { onlyAdmin } from "../middleware/roleMiddleware.js";
@@ -286,10 +284,7 @@ router.post(
         console.log("Processing Aadhaar Card:", file.originalname);
 
         try {
-          const b64 = Buffer.from(file.buffer).toString("base64");
-          const dataURI = "data:" + file.mimetype + ";base64," + b64;
-
-          const uploadResult = await cloudinary.uploader.upload(dataURI, {
+          const uploadResult = await uploadBufferToCloudinary(file.buffer, {
             folder: "hrms_employee_documents/aadhaar",
             resource_type: "image",
             public_id: `aadhaar_${Date.now()}_${file.originalname.replace(/\.[^/.]+$/, "")}`,
@@ -316,10 +311,7 @@ router.post(
         console.log("Processing PAN Card:", file.originalname);
 
         try {
-          const b64 = Buffer.from(file.buffer).toString("base64");
-          const dataURI = "data:" + file.mimetype + ";base64," + b64;
-
-          const uploadResult = await cloudinary.uploader.upload(dataURI, {
+          const uploadResult = await uploadBufferToCloudinary(file.buffer, {
             folder: "hrms_employee_documents/pan",
             resource_type: "image",
             public_id: `pan_${Date.now()}_${file.originalname.replace(/\.[^/.]+$/, "")}`,
@@ -348,12 +340,9 @@ router.post(
           try {
             console.log(`Uploading ${file.originalname} to Cloudinary...`);
 
-            const b64 = Buffer.from(file.buffer).toString("base64");
-            const dataURI = "data:" + file.mimetype + ";base64," + b64;
-
             const resourceType = file.mimetype.startsWith("image/") ? "image" : "raw";
 
-            const uploadResult = await cloudinary.uploader.upload(dataURI, {
+            const uploadResult = await uploadBufferToCloudinary(file.buffer, {
               folder: "hrms_employee_documents/company",
               resource_type: resourceType,
               public_id: `${Date.now()}_${file.originalname.replace(/\.[^/.]+$/, "")}`,
@@ -997,6 +986,7 @@ router.get("/admin/qr-codes/zip", protect, onlyAdmin, async (req, res) => {
     res.setHeader("Content-Type", "application/zip");
     res.setHeader("Content-Disposition", `attachment; filename="employee-qr-codes-${new Date().toISOString().split('T')[0]}.zip"`);
 
+    const archiver = require("archiver");
     const archive = archiver('zip', {
       zlib: { level: 9 } // Sets the compression level.
     });
@@ -1108,6 +1098,7 @@ router.get("/admin/qr-codes/pdf", protect, onlyAdmin, async (req, res) => {
     res.setHeader("Content-Disposition", "attachment; filename=employee-qr-codes.pdf");
 
     // Initialize PDF document (A4 size)
+    const { default: PDFDocument } = await import("pdfkit");
     const doc = new PDFDocument({ margin: 30, size: 'A4' });
     doc.pipe(res);
 

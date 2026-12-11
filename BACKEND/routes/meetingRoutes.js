@@ -1,6 +1,6 @@
 // --- START OF FILE routes/meetingRoutes.js ---
 import express from 'express';
-import { google } from 'googleapis';
+import { OAuth2Client } from 'google-auth-library';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -17,7 +17,7 @@ const CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
 const REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI;
 
-const oAuth2Client = new google.auth.OAuth2(CLIENT_ID, CLIENT_SECRET, REDIRECT_URI);
+const oAuth2Client = new OAuth2Client(CLIENT_ID, CLIENT_SECRET, REDIRECT_URI);
 const SCOPES = ['https://www.googleapis.com/auth/calendar'];
 
 // 3. Helper to load saved tokens
@@ -65,8 +65,6 @@ router.post('/create-meeting', async (req, res) => {
         return res.status(401).json({ error: 'User not authenticated' });
     }
 
-    const calendar = google.calendar({ version: 'v3', auth: oAuth2Client });
-
     // Set meeting time
     const eventStartTime = new Date();
     const eventEndTime = new Date();
@@ -86,10 +84,10 @@ router.post('/create-meeting', async (req, res) => {
     };
 
     try {
-        const response = await calendar.events.insert({
-            calendarId: 'primary',
-            resource: event,
-            conferenceDataVersion: 1,
+        const response = await oAuth2Client.request({
+            url: 'https://www.googleapis.com/calendar/v3/calendars/primary/events?conferenceDataVersion=1',
+            method: 'POST',
+            data: event,
         });
 
         res.json({

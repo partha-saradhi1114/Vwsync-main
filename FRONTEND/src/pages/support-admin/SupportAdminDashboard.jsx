@@ -321,7 +321,7 @@ const SupportAdminDashboard = () => {
       const attendanceData = Array.isArray(data) ? data : (data.data || []);
       setAttendance(attendanceData);
       const todayStr = new Date().toISOString().split("T")[0];
-      const todayEntry = attendanceData.find((d) => d.date === todayStr);
+      const todayEntry = attendanceData.find((d) => String(d.date || "").slice(0, 10) === todayStr);
       setTodayLog(todayEntry || null);
     } catch (err) {
       console.error("Attendance fetch error:", err);
@@ -501,12 +501,17 @@ const SupportAdminDashboard = () => {
       setPunchStatus("PUNCHING");
 
       if (action === "IN") {
-        await punchIn({
+        const res = await punchIn({
           employeeId: targetEmployeeId,
           employeeName: adminProfile?.name || user?.name || "Support Admin",
           latitude: location.latitude,
           longitude: location.longitude,
           ...additionalData
+        });
+        setTodayLog(res?.data || {
+          date: new Date().toISOString().split("T")[0],
+          status: "WORKING",
+          punchIn: new Date().toISOString(),
         });
         speak(`${adminProfile?.name || user?.name}, punch in successful`);
         Swal.fire({ icon: 'success', title: 'Welcome!', text: 'Punch in recorded successfully.' });

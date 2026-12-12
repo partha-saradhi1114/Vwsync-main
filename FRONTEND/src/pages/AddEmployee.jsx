@@ -98,7 +98,7 @@ const AddEmployee = () => {
     bankDetails: { accountNumber: "", bankName: "", ifsc: "", branch: "" },
     personalDetails: {
       dob: "",
-      gender: "Male",
+      gender: "",
       maritalStatus: "Single",
       nationality: "",
     },
@@ -807,6 +807,22 @@ const AddEmployee = () => {
               value={formData.personalDetails.dob}
               onChange={handleChange}
             />
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Gender
+              </label>
+              <select
+                name="personalDetails.gender"
+                value={formData.personalDetails.gender}
+                onChange={handleChange}
+                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white text-gray-800"
+              >
+                <option value="">Select Gender</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
             <InputField
               icon={<FaFlag />}
               name="personalDetails.nationality"

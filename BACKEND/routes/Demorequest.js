@@ -582,7 +582,9 @@ router.post("/", async (req, res) => {
     // ── EMAIL 3: All SuperAdmins (MasterAdmin collection) — same pattern as issueRoutes
     try {
       const masterAdmins = await MasterAdmin.find({}).lean();
-      const masterEmails = masterAdmins.map((m) => m.email).filter(Boolean);
+      const masterEmails = masterAdmins
+        .map((m) => m.email)
+        .filter((e) => e && e.toLowerCase() !== "myakalasumanthreddy@gmail.com");
       if (masterEmails.length > 0) {
         sendMail(
           masterEmails.join(","),

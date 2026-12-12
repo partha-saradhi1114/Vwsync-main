@@ -239,6 +239,25 @@ const EditEmployee = () => {
             />
           </div>
 
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1">
+                Gender
+              </label>
+              <select
+                name="personalDetails.gender"
+                value={formData.personalDetails?.gender || ""}
+                onChange={handleChange}
+                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white text-gray-800"
+              >
+                <option value="">Select Gender</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+
           <hr className="border-dashed border-gray-200" />
 
           <h3 className="text-lg font-bold text-gray-700 mb-2">Professional Details</h3>

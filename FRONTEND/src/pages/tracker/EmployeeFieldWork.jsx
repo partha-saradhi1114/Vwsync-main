@@ -1,46 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { LocateFixed, MapPin, Navigation, Power, RefreshCw, Route, CalendarDays, Coffee, Camera } from "lucide-react";
 import { setOptions, importLibrary } from "@googlemaps/js-api-loader";
-import { acquireSharedSocket } from "../../utils/socketClient";
-import api, {
-  getFieldTrackingSetting,
-  getMyActiveFieldTrip,
-  getMyFieldTrips,
-  postFieldTripLocation,
-  startFieldTrip,
-  stopFieldTrip,
-  uploadBreakPhotoApi,
-  snapToRoadsProxy,
-} from "../../api";
-
-const SOCKET_URL =
-  import.meta.env.MODE === "production"
-    ? import.meta.env.VITE_API_URL_PRODUCTION
-    : import.meta.env.VITE_API_URL_DEVELOPMENT || "http://localhost:5000";
-
-const LOCATION_INTERVAL_MS = 15000;
-
-const getCurrentUser = () => {
-  try {
-    const raw = sessionStorage.getItem("hrmsUser");
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
-
-const calculateDistanceKm = (a, b) => {
-  if (!a || !b) return 0;
-  const earthRadius = 6371;
-  const dLat = (Number(b.latitude) - Number(a.latitude)) * (Math.PI / 180);
-  const dLng = (Number(b.longitude) - Number(a.longitude)) * (Math.PI / 180);
-  const lat1 = Number(a.latitude) * (Math.PI / 180);
-  const lat2 = Number(b.latitude) * (Math.PI / 180);
-  const hav =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-  return earthRadius * (2 * Math.atan2(Math.sqrt(hav), Math.sqrt(1 - hav)));
-};
+import { getMyFieldTrips } from "../../api";
+import { CurrentEmployeeFieldTrackingContext } from "../../EmployeeContext/CurrentEmployeeFieldTrackingContext";
+import { LOCATION_INTERVAL_MS } from "../../utils/fieldTrackingUtils";
 
 const fetchLocationName = async (lat, lng) => {
   try {
@@ -108,13 +71,6 @@ const LiveLocationName = ({ lat, lng, defaultName }) => {
     </p>
   );
 };
-
-const STOP_RADIUS_KM = 0.05;
-const STOP_MIN_SECONDS = 120;
-
-// Kalman-style accuracy gate: discard GPS pings worse than this (in metres).
-// Satellites give ~5-15m; cell towers give 100-2000m. 40m is a safe threshold.
-const GPS_ACCURACY_THRESHOLD_M = 40;
 
 // ==========================================
 // GOOGLE MAPS LOADER (singleton — shared with AdminFieldTracking)
@@ -487,29 +443,6 @@ const LiveTripMap = ({ mapsKey, path = [], stops = [], breaks = [], currentPoint
 };
 
 
-const positionToPoint = (position) => ({
-  latitude: position.coords.latitude,
-  longitude: position.coords.longitude,
-  accuracy: position.coords.accuracy,
-  speed: position.coords.speed,
-  heading: position.coords.heading,
-  recordedAt: new Date().toISOString(),
-});
-
-const getCurrentPosition = () =>
-  new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error("Geolocation is not supported on this device."));
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(resolve, reject, {
-      enableHighAccuracy: true,
-      maximumAge: 0,
-      timeout: 10000,
-    });
-  });
-
 const todayKey = () => new Date().toISOString().slice(0, 10);
 
 const getHistoryTripDuration = (trip) => {
@@ -521,576 +454,79 @@ const getHistoryTripDuration = (trip) => {
 
 const EmployeeFieldWork = () => {
   const [activeTab, setActiveTab] = useState("live");
-  const [trackingEnabled, setTrackingEnabled] = useState(false);
-  const [googleMapsKey, setGoogleMapsKey] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [starting, setStarting] = useState(false);
-  const [stopping, setStopping] = useState(false);
-  const [isTracking, setIsTracking] = useState(false);
-  const [activeTrip, setActiveTrip] = useState(null);
-  const [points, setPoints] = useState([]);
-  const [distanceKm, setDistanceKm] = useState(0);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [stoppedSeconds, setStoppedSeconds] = useState(0);
-  const [stops, setStops] = useState([]);
-  const [isBreakActive, setIsBreakActive] = useState(false);
-  const [activeBreak, setActiveBreak] = useState(null);
-  const [breaks, setBreaks] = useState([]);
-  const [tripPhotos, setTripPhotos] = useState([]);
-
-
-  const [breakDescription, setBreakDescription] = useState("");
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
-  const [error, setError] = useState("");
+  const {
+    trackingEnabled,
+    googleMapsKey,
+    loading,
+    starting,
+    stopping,
+    isTracking,
+    activeTrip,
+    points,
+    latestPoint,
+    distanceKm,
+    elapsedSeconds,
+    stoppedSeconds,
+    stops,
+    isBreakActive,
+    activeBreak,
+    setActiveBreak,
+    breaks,
+    tripPhotos,
+    breakDescription,
+    setBreakDescription,
+    uploadingPhoto,
+    error,
+    pendingSyncCount,
+    lastSyncAt,
+    gpsAccuracyM,
+    loadState,
+    handleStartTrip,
+    handleStopTrip,
+    startBreak,
+    endBreak,
+    handlePhotoUpload,
+    handleTripPhotoUpload,
+  } = useContext(CurrentEmployeeFieldTrackingContext) || {
+    trackingEnabled: false,
+    googleMapsKey: "",
+    loading: false,
+    starting: false,
+    stopping: false,
+    isTracking: false,
+    activeTrip: null,
+    points: [],
+    latestPoint: null,
+    distanceKm: 0,
+    elapsedSeconds: 0,
+    stoppedSeconds: 0,
+    stops: [],
+    isBreakActive: false,
+    activeBreak: null,
+    setActiveBreak: () => {},
+    breaks: [],
+    tripPhotos: [],
+    breakDescription: "",
+    setBreakDescription: () => {},
+    uploadingPhoto: false,
+    error: "",
+    pendingSyncCount: 0,
+    lastSyncAt: null,
+    gpsAccuracyM: null,
+    loadState: () => {},
+    handleStartTrip: () => {},
+    handleStopTrip: () => {},
+    startBreak: () => {},
+    endBreak: () => {},
+    handlePhotoUpload: () => {},
+    handleTripPhotoUpload: () => {},
+  };
 
   const [historyDate, setHistoryDate] = useState(todayKey());
   const [historyTrips, setHistoryTrips] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [selectedHistoryTripId, setSelectedHistoryTripId] = useState(null);
-
-  const socketRef = useRef(null);
-  const locationWatchRef = useRef(null);
-  const activeTripIdRef = useRef(null);
-  const lastPointRef = useRef(null);
-  const startTimeRef = useRef(null);
-  const distanceRef = useRef(0);
-  const stopCandidateRef = useRef(null);
-  const stoppedSecondsRef = useRef(0);
-  const stopsRef = useRef([]);
-  const breaksRef = useRef([]);
-  const tripPhotosRef = useRef([]);
-  const isBreakActiveRef = useRef(false);
-  const lastRecordTimeRef = useRef(0);
-
-  const latestPoint = points[points.length - 1] || null;
-
-  const stopLocationWatch = useCallback(() => {
-    if (locationWatchRef.current !== null) {
-      navigator.geolocation.clearWatch(locationWatchRef.current);
-      locationWatchRef.current = null;
-    }
-  }, []);
-
-  const getLiveStoppedSeconds = useCallback((now = Date.now()) => {
-    let total = stoppedSecondsRef.current;
-    if (isBreakActiveRef.current) {
-      return total;
-    }
-    const candidate = stopCandidateRef.current;
-    if (!candidate) return total;
-
-    const idleSeconds = Math.floor((now - candidate.startedAt) / 1000);
-    if (idleSeconds >= STOP_MIN_SECONDS) {
-      total += (idleSeconds - STOP_MIN_SECONDS);
-    }
-    return total;
-  }, []);
-
-  const syncStopMarker = useCallback((now = Date.now()) => {
-    if (isBreakActiveRef.current) return;
-    const candidate = stopCandidateRef.current;
-    if (!candidate) return;
-
-    const idleSeconds = Math.floor((now - candidate.startedAt) / 1000);
-    if (idleSeconds < STOP_MIN_SECONDS) return;
-
-    const stopData = {
-      latitude: candidate.point.latitude,
-      longitude: candidate.point.longitude,
-      stoppedAt: new Date(candidate.startedAt).toISOString(),
-      durationSeconds: idleSeconds - STOP_MIN_SECONDS,
-      isActive: true,
-    };
-
-    if (!candidate.recorded) {
-      stopsRef.current = [...stopsRef.current, stopData];
-      candidate.recorded = true;
-    } else {
-      const updatedStops = [...stopsRef.current];
-      updatedStops[updatedStops.length - 1] = stopData;
-      stopsRef.current = updatedStops;
-    }
-    setStops([...stopsRef.current]);
-  }, []);
-
-  const finalizeStop = useCallback((endedAt = Date.now()) => {
-    const candidate = stopCandidateRef.current;
-    if (!candidate) return;
-
-    const idleSeconds = Math.floor((endedAt - candidate.startedAt) / 1000);
-    if (idleSeconds >= STOP_MIN_SECONDS) {
-      const stopData = {
-        latitude: candidate.point.latitude,
-        longitude: candidate.point.longitude,
-        stoppedAt: new Date(candidate.startedAt).toISOString(),
-        durationSeconds: idleSeconds - STOP_MIN_SECONDS,
-        isActive: false,
-      };
-
-      if (!candidate.recorded) {
-        stopsRef.current = [...stopsRef.current, stopData];
-      } else {
-        const updatedStops = [...stopsRef.current];
-        updatedStops[updatedStops.length - 1] = stopData;
-        stopsRef.current = updatedStops;
-      }
-      setStops([...stopsRef.current]);
-      stoppedSecondsRef.current += (idleSeconds - STOP_MIN_SECONDS);
-    }
-
-    stopCandidateRef.current = null;
-  }, []);
-
-  const trackStopCandidate = useCallback((point) => {
-    if (isBreakActiveRef.current) {
-      return;
-    }
-    const recordedAt = new Date(point.recordedAt).getTime();
-    const pointTime = Number.isFinite(recordedAt) ? recordedAt : Date.now();
-
-    const candidate = stopCandidateRef.current;
-    if (!candidate) {
-      stopCandidateRef.current = { point, startedAt: pointTime };
-      return;
-    }
-
-    const distanceFromCandidate = calculateDistanceKm(candidate.point, point);
-
-    if (distanceFromCandidate >= STOP_RADIUS_KM) {
-      finalizeStop(pointTime);
-      stopCandidateRef.current = { point, startedAt: pointTime };
-    }
-
-    setStoppedSeconds(getLiveStoppedSeconds(pointTime));
-  }, [finalizeStop, getLiveStoppedSeconds]);
-
-  const handleTrackingDisabled = useCallback(() => {
-    setTrackingEnabled(false);
-    setError("Admin turned off live tracking. Location posting has stopped.");
-    stopLocationWatch();
-    setIsTracking(false);
-  }, [stopLocationWatch]);
-
-  const sendLocationUpdate = useCallback(
-    async (tripId, point, currentBreaks = breaksRef.current) => {
-      const payload = {
-        tripId,
-        point,
-        distanceKm: distanceRef.current,
-        stoppedSeconds: getLiveStoppedSeconds(),
-        stops: stopsRef.current,
-        breaks: currentBreaks,
-        photos: tripPhotosRef.current,
-      };
-
-      const socket = socketRef.current;
-      if (socket?.connected) {
-        return new Promise((resolve, reject) => {
-          socket.emit("fieldTracking:postLocation", payload, (ack) => {
-            if (!ack?.ok) {
-              if (ack?.trackingDisabled) {
-                handleTrackingDisabled();
-              }
-              reject(new Error(ack?.message || "Failed to send location."));
-              return;
-            }
-            resolve(ack);
-          });
-        });
-      }
-
-      const result = await postFieldTripLocation(tripId, {
-        ...point,
-        distanceKm: distanceRef.current,
-        stoppedSeconds: getLiveStoppedSeconds(),
-        stops: stopsRef.current,
-        breaks: currentBreaks,
-      });
-      return result;
-    },
-    [getLiveStoppedSeconds, handleTrackingDisabled],
-  );
-
-  const handleWatchPositionUpdate = useCallback(
-    async (position) => {
-      const tripId = activeTripIdRef.current;
-      if (!tripId) return;
-
-      // ─── GPS ACCURACY GATE (Algorithm: Accuracy-Threshold Filtering) ───────
-      // Only accept GPS pings that are within GPS_ACCURACY_THRESHOLD_M metres.
-      // Cell-tower triangulation can report ±500m-2000m accuracy, which creates
-      // large zigzag artefacts. This single guard eliminates 95% of route noise.
-      const accuracyM = position.coords.accuracy;
-      if (accuracyM > GPS_ACCURACY_THRESHOLD_M) {
-        console.debug(
-          `[EmployeeFieldWork] GPS ping rejected: accuracy=${accuracyM.toFixed(0)}m > threshold=${GPS_ACCURACY_THRESHOLD_M}m`
-        );
-        return;
-      }
-
-      const now = Date.now();
-      if (now - lastRecordTimeRef.current < LOCATION_INTERVAL_MS) return;
-      lastRecordTimeRef.current = now;
-
-      try {
-        const point = positionToPoint(position);
-        const moved = calculateDistanceKm(lastPointRef.current, point);
-
-        trackStopCandidate(point);
-        setPoints((prev) => [...prev, point]);
-
-        if (!lastPointRef.current || moved >= 0.01) {
-          distanceRef.current += moved;
-          setDistanceKm(distanceRef.current);
-          lastPointRef.current = point;
-        }
-
-        await sendLocationUpdate(tripId, point);
-      } catch (err) {
-        console.error("Failed to handle field location update:", err);
-        if (err.response?.data?.trackingDisabled) {
-          handleTrackingDisabled();
-          return;
-        }
-        setError(err.message || "Unable to read current location.");
-      }
-    },
-    [handleTrackingDisabled, sendLocationUpdate, trackStopCandidate],
-  );
-
-  const startLocationBroadcast = useCallback(
-    (tripId) => {
-      if (!navigator.geolocation) {
-        setError("Geolocation is not supported on this device.");
-        return;
-      }
-
-      activeTripIdRef.current = tripId;
-      stopLocationWatch();
-
-      const watchId = navigator.geolocation.watchPosition(
-        (position) => {
-          handleWatchPositionUpdate(position);
-        },
-        (err) => {
-          console.error("Failed to capture field location:", err);
-          setError(err.message || "Unable to read current location.");
-        },
-        {
-          enableHighAccuracy: true,
-          maximumAge: 0,
-          timeout: 10000,
-        }
-      );
-      locationWatchRef.current = watchId;
-    },
-    [handleWatchPositionUpdate, stopLocationWatch],
-  );
-
-  const loadState = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError("");
-      const [setting, active] = await Promise.all([
-        getFieldTrackingSetting(),
-        getMyActiveFieldTrip(),
-      ]);
-
-      setTrackingEnabled(Boolean(setting.enabled));
-      if (setting.googleMapsKey) {
-        setGoogleMapsKey(setting.googleMapsKey);
-      }
-
-      if (active.trip) {
-        setActiveTrip(active.trip);
-        setPoints(active.trip.path || []);
-        distanceRef.current = Number(active.trip.distanceKm) || 0;
-        setDistanceKm(distanceRef.current);
-        stopsRef.current = active.trip.stops || [];
-        setStops(stopsRef.current);
-        breaksRef.current = active.trip.breaks || [];
-        setBreaks(breaksRef.current);
-        tripPhotosRef.current = active.trip.photos || [];
-        setTripPhotos(tripPhotosRef.current);
-        stoppedSecondsRef.current = Number(active.trip.stoppedSeconds) || 0;
-        setStoppedSeconds(stoppedSecondsRef.current);
-        lastPointRef.current = active.trip.path?.[active.trip.path.length - 1] || null;
-        startTimeRef.current = active.trip.startedAt ? new Date(active.trip.startedAt).getTime() : Date.now();
-        lastRecordTimeRef.current = Date.now();
-        if (setting.enabled) {
-          setIsTracking(true);
-          startLocationBroadcast(active.trip._id);
-        }
-      }
-    } catch (err) {
-      console.error("Failed to load field work state:", err);
-      setError(err.response?.data?.message || "Unable to load field work.");
-    } finally {
-      setLoading(false);
-    }
-  }, [startLocationBroadcast]);
-
-  useEffect(() => {
-    const user = getCurrentUser();
-    if (!user?._id) return undefined;
-
-    const { socket, release } = acquireSharedSocket(SOCKET_URL, {
-      transports: ["websocket", "polling"],
-    });
-    socketRef.current = socket;
-
-    const handleConnect = () => {
-      socket.emit("authenticate", user._id);
-    };
-    socket.on("connect", handleConnect);
-    if (socket.connected) handleConnect();
-
-    return () => {
-      stopLocationWatch();
-      socket.off("connect", handleConnect);
-      release();
-      socketRef.current = null;
-    };
-  }, [stopLocationWatch]);
-
-  useEffect(() => {
-    loadState();
-  }, [loadState]);
-
-  useEffect(() => {
-    if (!isTracking || !startTimeRef.current) return undefined;
-    const timer = setInterval(() => {
-      const now = Date.now();
-      setElapsedSeconds(Math.floor((now - startTimeRef.current) / 1000));
-      if (!isBreakActiveRef.current) {
-        setStoppedSeconds(getLiveStoppedSeconds(now));
-        syncStopMarker(now);
-      }
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [getLiveStoppedSeconds, isTracking, syncStopMarker]);
-
-  const handleStartTrip = async () => {
-    try {
-      setStarting(true);
-      setError("");
-      const position = await getCurrentPosition();
-      const firstPoint = positionToPoint(position);
-      const result = await startFieldTrip(firstPoint);
-      const trip = result.trip;
-      setActiveTrip(trip);
-      setPoints(trip.path || [firstPoint]);
-      distanceRef.current = 0;
-      setDistanceKm(0);
-      stopsRef.current = [];
-      setStops([]);
-      breaksRef.current = [];
-      setBreaks([]);
-      tripPhotosRef.current = [];
-      setTripPhotos([]);
-      setActiveBreak(null);
-      setIsBreakActive(false);
-      isBreakActiveRef.current = false;
-      stoppedSecondsRef.current = 0;
-      setStoppedSeconds(0);
-      stopCandidateRef.current = { point: firstPoint, startedAt: Date.now() };
-      lastPointRef.current = firstPoint;
-      startTimeRef.current = trip.startedAt ? new Date(trip.startedAt).getTime() : Date.now();
-      setElapsedSeconds(0);
-      setIsTracking(true);
-      lastRecordTimeRef.current = Date.now();
-      startLocationBroadcast(trip._id);
-    } catch (err) {
-      console.error("Failed to start field trip:", err);
-      setError(err.response?.data?.message || err.message || "Unable to start field work.");
-    } finally {
-      setStarting(false);
-    }
-  };
-
-  const handleStopTrip = async () => {
-    if (!activeTrip?._id) return;
-    try {
-      setStopping(true);
-      setError("");
-      stopLocationWatch();
-      finalizeStop(Date.now());
-      const result = await stopFieldTrip(activeTrip._id, {
-        distanceKm: distanceRef.current,
-        stoppedSeconds: stoppedSecondsRef.current,
-        stops: stopsRef.current,
-        breaks: breaksRef.current,
-        photos: tripPhotosRef.current,
-      });
-      setActiveTrip(result.trip);
-      setStops(result.trip?.stops || stopsRef.current);
-      setBreaks(result.trip?.breaks || breaksRef.current);
-      setTripPhotos(result.trip?.photos || tripPhotosRef.current);
-      setIsTracking(false);
-      setIsBreakActive(false);
-      isBreakActiveRef.current = false;
-      setActiveBreak(null);
-      setBreakDescription("");
-    } catch (err) {
-      console.error("Failed to stop field trip:", err);
-      setError(err.response?.data?.message || "Unable to stop field work.");
-    } finally {
-      setStopping(false);
-    }
-  };
-
-  const startBreak = async () => {
-    if (!activeTrip?._id) return;
-    try {
-      let pt = null;
-      try {
-        const position = await getCurrentPosition();
-        pt = positionToPoint(position);
-      } catch (geoErr) {
-        console.warn("Failed to get current GPS coordinate for start break, falling back to last point:", geoErr);
-        pt = lastPointRef.current || (points.length > 0 ? points[points.length - 1] : null);
-      }
-
-      if (!pt) {
-        throw new Error("Unable to capture location coordinates. Please try again.");
-      }
-
-      finalizeStop(Date.now());
-      setBreakDescription("");
-      
-      const locName = await fetchLocationName(pt.latitude, pt.longitude);
-
-      const breakData = {
-        latitude: pt.latitude,
-        longitude: pt.longitude,
-        startedAt: new Date().toISOString(),
-        endedAt: null,
-        durationSeconds: 0,
-        photoUrl: null,
-        description: "",
-        locationName: locName,
-      };
-      setActiveBreak(breakData);
-      setIsBreakActive(true);
-      isBreakActiveRef.current = true;
-      
-      const updatedBreaks = [...breaksRef.current, breakData];
-      breaksRef.current = updatedBreaks;
-      setBreaks(updatedBreaks);
-
-      await sendLocationUpdate(activeTrip._id, pt, updatedBreaks);
-      
-      alert("Break started at " + locName + "!");
-    } catch (err) {
-      console.error("Failed to start break:", err);
-      alert(err.message || "Unable to start break.");
-    }
-  };
-
-  const endBreak = async () => {
-    if (!activeBreak || !activeTrip?._id) return;
-    try {
-      const endedAt = new Date();
-      const durationSeconds = Math.max(0, Math.floor((endedAt.getTime() - new Date(activeBreak.startedAt).getTime()) / 1000));
-      
-      const updatedBreaks = [...breaksRef.current];
-      // update the last break (which should be the active one)
-      if (updatedBreaks.length > 0) {
-        updatedBreaks[updatedBreaks.length - 1] = {
-          ...updatedBreaks[updatedBreaks.length - 1],
-          endedAt: endedAt.toISOString(),
-          durationSeconds,
-          description: activeBreak.description,
-          photoUrl: activeBreak.photoUrl
-        };
-      }
-      
-      breaksRef.current = updatedBreaks;
-      setBreaks(updatedBreaks);
-      setActiveBreak(null);
-      setIsBreakActive(false);
-      isBreakActiveRef.current = false;
-
-      // Immediately send location update to save the finalized break
-      let pt = null;
-      try {
-        const position = await getCurrentPosition();
-        pt = positionToPoint(position);
-      } catch (geoErr) {
-        console.warn("Failed to get current GPS coordinate for end break, falling back to last point:", geoErr);
-        pt = lastPointRef.current || (points.length > 0 ? points[points.length - 1] : null);
-      }
-
-      if (pt) {
-        await sendLocationUpdate(activeTrip._id, pt, updatedBreaks);
-      } else {
-        console.warn("No location point available to sync break end.");
-      }
-      setBreakDescription("");
-      alert("Break ended!");
-    } catch (err) {
-      console.error("Failed to end break:", err);
-      alert("Break ended, but failed to sync final coordinates.");
-    }
-  };
-
-  const handlePhotoUpload = async (event) => {
-    const file = event.target.files[0];
-    if (!file || !activeTrip?._id || !activeBreak) return;
-
-    try {
-      setUploadingPhoto(true);
-      const formData = new FormData();
-      formData.append("image", file);
-
-      const response = await uploadBreakPhotoApi(activeTrip._id, formData);
-      if (response?.success && response?.url) {
-        const uploadedUrl = response.url;
-        const updatedBreak = { ...activeBreak, photoUrl: uploadedUrl };
-        setActiveBreak(updatedBreak);
-        alert("Break photo uploaded successfully!");
-      }
-    } catch (err) {
-      console.error("Failed to upload break photo:", err);
-      alert("Failed to upload break photo. Please try again.");
-    } finally {
-      setUploadingPhoto(false);
-    }
-  };
-
-  const handleTripPhotoUpload = async (event) => {
-    const file = event.target.files[0];
-    if (!file || !activeTrip?._id) return;
-
-    try {
-      setUploadingPhoto(true);
-      const formData = new FormData();
-      formData.append("image", file);
-
-      const response = await uploadBreakPhotoApi(activeTrip._id, formData);
-      if (response?.success && response?.url) {
-        const uploadedUrl = response.url;
-        const newPhotos = [...tripPhotosRef.current, uploadedUrl];
-        tripPhotosRef.current = newPhotos;
-        setTripPhotos(newPhotos);
-        alert("Trip photo uploaded successfully!");
-
-        try {
-          const position = await getCurrentPosition();
-          const pt = positionToPoint(position);
-          await sendLocationUpdate(activeTrip._id, pt);
-        } catch (geoErr) {
-          console.warn("Could not sync location after photo upload", geoErr);
-        }
-      }
-    } catch (err) {
-      console.error("Failed to upload trip photo:", err);
-      alert("Failed to upload trip photo. Please try again.");
-    } finally {
-      setUploadingPhoto(false);
-    }
-  };
 
   const selectedHistoryTrip = useMemo(() => {
     if (!historyTrips.length) return null;
@@ -1217,6 +653,18 @@ const EmployeeFieldWork = () => {
 
               {isTracking && (
                 <div className="mt-4 space-y-3">
+                  <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 px-3.5 py-2.5 text-[11px] font-semibold text-emerald-800">
+                    <p className="font-bold">Live background sync active across all HRMS pages</p>
+                    <p className="mt-0.5 text-[10px] text-emerald-700">
+                      Keep this browser tab open while travelling.
+                      {gpsAccuracyM !== null ? ` GPS ±${gpsAccuracyM}m.` : ""}
+                      {pendingSyncCount > 0
+                        ? ` ${pendingSyncCount} offline update(s) queued.`
+                        : lastSyncAt
+                          ? ` Last synced ${new Date(lastSyncAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}.`
+                          : ""}
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={isBreakActive ? endBreak : startBreak}

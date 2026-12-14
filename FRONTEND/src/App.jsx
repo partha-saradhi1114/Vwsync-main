@@ -59,6 +59,7 @@ import { PermissionHoursProvider } from "./context/PermissionHoursProvider";
 import { NoticeProvider } from "./context/NoticeProvider";
 import HolidayCalendarProvider from "./context/HolidayCalendarProvider";
 import CurrentEmployeeNotificationProvider from "./EmployeeContext/CurrentEmployeeNotificationProvider";
+import CurrentEmployeeFieldTrackingProvider from "./EmployeeContext/CurrentEmployeeFieldTrackingProvider";
 import { EmployeeProvider } from "./context/EmployeeProvider";
 
 // Employee pages (Lazy Loaded for Performance)
@@ -280,7 +281,14 @@ function App() {
         <Route path="/support-admin/notices" element={<CurrentEmployeeNoticeBoard />} />
         <Route path="/support-admin/empovertime" element={<OvertimeForm />} />
         <Route path="/support-admin/resignation" element={<EmployeeResignation />} />
-        <Route path="/support-admin/field-work" element={<EmployeeFieldWork />} />
+        <Route
+          path="/support-admin/field-work"
+          element={
+            <CurrentEmployeeFieldTrackingProvider>
+              <EmployeeFieldWork />
+            </CurrentEmployeeFieldTrackingProvider>
+          }
+        />
 
         <Route path="/employees" element={<EmployeeManagement />} />
         <Route path="/support-admin/management" element={<SupportAdminManagement />} />
@@ -370,11 +378,13 @@ function App() {
         element={
           <ProtectedRoute role="employee">
             <CurrentEmployeeNotificationProvider>
-              <NoticeProvider>
-                <Suspense fallback={<div className="flex h-screen w-full items-center justify-center bg-gray-50"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div></div>}>
-                  <LayoutEmployee />
-                </Suspense>
-              </NoticeProvider>
+              <CurrentEmployeeFieldTrackingProvider>
+                <NoticeProvider>
+                  <Suspense fallback={<div className="flex h-screen w-full items-center justify-center bg-gray-50"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div></div>}>
+                    <LayoutEmployee />
+                  </Suspense>
+                </NoticeProvider>
+              </CurrentEmployeeFieldTrackingProvider>
             </CurrentEmployeeNotificationProvider>
           </ProtectedRoute>
         }

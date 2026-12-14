@@ -1812,17 +1812,13 @@ router.get('/:employeeId', protect, async (req, res) => {
     const requestedId = req.params.employeeId;
     const loggedUser = req.user;
 
-    const query = {
-      $or: [
-        { employeeId: requestedId },
-        ...(loggedUser ? [
-          { employeeId: loggedUser.employeeId },
-          { employeeId: loggedUser._id?.toString() }
-        ] : [])
-      ]
-    };
-
-    const record = await Attendance.findOne(query).select('attendance').lean();
+    let record = await Attendance.findOne({ employeeId: requestedId }).select('attendance').lean();
+    if (!record && loggedUser) {
+      const fallbackIds = [loggedUser.employeeId, loggedUser._id?.toString()].filter(Boolean);
+      if (fallbackIds.length > 0) {
+        record = await Attendance.findOne({ employeeId: { $in: fallbackIds } }).select('attendance').lean();
+      }
+    }
     if (!record) return res.json({ success: true, data: [] });
 
     const uniqueMap = new Map();

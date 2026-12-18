@@ -563,7 +563,7 @@ const AttendanceDetailModal = ({ isOpen, onClose, employeeData, shiftsMap, holid
 
 const StatusListModal = ({ isOpen, onClose, title, employees, employeeImages, allEmployees, loading, onPunchOut, date }) => {
   if (!isOpen) return null;
-  const employeeInfoMap = useMemo(() => { const map = {}; allEmployees.forEach(emp => { map[emp.employeeId] = { name: emp.name, role: getCurrentRole(emp) }; }); return map; }, [allEmployees]);
+  const employeeInfoMap = useMemo(() => { const map = {}; allEmployees.forEach(emp => { map[emp.employeeId] = { name: emp.name, role: emp.position || getCurrentRole(emp) }; }); return map; }, [allEmployees]);
   const empIdDisplayMap = useMemo(() => {
     const map = {};
     allEmployees.forEach(emp => {
@@ -812,7 +812,7 @@ const SupportAdminAttendance = () => {
         : response.data?.data || [];
       const normalizedSupportAdmins = supportAdmins.map((admin) => ({
         ...admin,
-        employeeId: admin.employeeId || admin._id,
+        employeeId: admin.supportAdminId || admin.employeeId || admin._id,
         name: admin.name || admin.email || "Support Admin",
         isActive: admin.loginEnabled !== false,
       }));

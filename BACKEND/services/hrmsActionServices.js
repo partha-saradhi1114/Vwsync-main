@@ -312,6 +312,8 @@ export const serviceApplyLeave = async ({ loggedUser, from, to, reason, leaveTyp
     to: newLeave.to,
   });
 
+  const fmtDMY = (d) => String(d || "").trim().replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3-$2-$1");
+
   // 🔔 Notify Admin
   const adminObj = await Admin.findById(adminIdForLeave).select("email").lean();
   let notif = null;
@@ -322,7 +324,7 @@ export const serviceApplyLeave = async ({ loggedUser, from, to, reason, leaveTyp
       userId: adminIdForLeave,
       userType: "Admin",
       title: "New Leave Application",
-      message: `${requesterName} has applied for ${leaveType} (${from} to ${to}).`,
+      message: `${requesterName} has applied for ${leaveType} (${fmtDMY(from)} to ${fmtDMY(to)}).`,
       type: "leave",
       isRead: false,
     });

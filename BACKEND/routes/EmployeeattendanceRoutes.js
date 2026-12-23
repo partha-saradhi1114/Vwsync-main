@@ -1498,9 +1498,11 @@ router.post('/request-status-correction', async (req, res) => {
       return res.status(400).json({ message: "A correction request for this date is already pending" });
     }
 
-    const requestedPunchOutDate = new Date(requestedPunchOut);
-    const istOffset = 5.5 * 60 * 60 * 1000;
-    const utcDate = new Date(requestedPunchOutDate.getTime() - istOffset);
+    const rawPunchOut = String(requestedPunchOut).trim();
+    const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(rawPunchOut);
+    const utcDate = hasTz
+      ? new Date(rawPunchOut)
+      : new Date(new Date(rawPunchOut).getTime() - 5.5 * 60 * 60 * 1000);
 
     if (utcDate <= new Date(dayRecord.punchIn)) {
       return res.status(400).json({
